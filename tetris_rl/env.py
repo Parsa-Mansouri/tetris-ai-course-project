@@ -73,6 +73,58 @@ def placement_features(grouped_boards: np.ndarray, current_board: np.ndarray) ->
     return np.column_stack([feats, lines, topout.astype(np.float64)])
 
 
+class FastGroupedActions(GroupedActionsObservations):
+    """Same output as the library wrapper, only faster (speed only, no new logic).
+
+    The library finds where a piece lands by moving it down one row at a time and
+    testing for a collision each time (~430 collision tests per placement). We get
+    the same landing row in one step: for every cell of the piece we look up the
+    first occupied board row below it. tests/test_env.py checks that both versions
+    give exactly the same boards and masks.
+    """
+
+    def observation(self, observation):
+        tetris = self.env.unwrapped
+        board = tetris.board
+        n_rows = board.shape[0]
+        # next_occ[r, c] = first row >= r in column c that is not empty
+        # (the bottom padding rows are never empty, so it always exists).
+        occupied = board != 0
+        next_occ = np.full(board.shape, n_rows, dtype=np.int64)
+        row_ids = np.arange(n_rows)[:, None].repeat(board.shape[1], axis=1)
+        marked = np.where(occupied, row_ids, n_rows)
+        next_occ = np.minimum.accumulate(marked[::-1], axis=0)[::-1]
+
+        self.legal_actions_mask = np.ones(self.action_space.n)
+        grouped = []
+        t = tetris.active_tetromino
+        for x_base in range(tetris.width):
+            for r in range(4):
+                if r > 0:
+                    t = tetris.rotate(t)
+                x = x_base + tetris.padding - t.matrix.shape[1] // 2
+                cells_i, cells_j = np.nonzero(t.matrix)
+                if np.any(x + cells_j < 0) or np.any(x + cells_j >= board.shape[1]):
+                    # piece would stick out of the array: the library calls this illegal
+                    self.legal_actions_mask[self.encode_action(x_base, r)] = 0
+                    grouped.append(np.ones_like(observation["board"]))
+                    continue
+                # Library loop: y = 0; while not collision(y + 1): y += 1.
+                # collision(y') is true when some cell (i, j) has board[y' + i, x + j] != 0,
+                # so the first colliding y' >= 1 is min over cells of next_occ[i + 1, x + j] - i.
+                first_hit = np.min(next_occ[cells_i + 1, x + cells_j] - cells_i)
+                y = int(first_hit) - 1
+                if self.collision_with_frame(t, x, y):
+                    self.legal_actions_mask[self.encode_action(x_base, r)] = 0
+                    grouped.append(np.ones_like(observation["board"]))
+                elif tetris.collision(t, x, y):
+                    grouped.append(np.zeros_like(observation["board"]))
+                else:
+                    grouped.append(tetris.clear_filled_rows(tetris.project_tetromino(t, x, y))[0])
+            t = tetris.rotate(t)
+        return np.array(grouped)
+
+
 class TetrisPlacementEnv:
     """Small wrapper around the grouped Tetris env.
 
@@ -90,9 +142,10 @@ class TetrisPlacementEnv:
     the library never truncates).
     """
 
-    def __init__(self, piece_cap: int = 500):
+    def __init__(self, piece_cap: int = 500, fast: bool = True):
         base = gym.make("tetris_gymnasium/Tetris")
-        self.env = GroupedActionsObservations(base, observation_wrappers=None)
+        wrapper = FastGroupedActions if fast else GroupedActionsObservations
+        self.env = wrapper(base, observation_wrappers=None)
         self.piece_cap = piece_cap
         self.pieces = 0
 
