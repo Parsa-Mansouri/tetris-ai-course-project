@@ -170,7 +170,7 @@ eps_0 = 1.0, eps_min = 0.01, reach_frac = 0.65, 300 episodes.
 
 ---
 
-## 4. Ten likely questions
+## 4. Likely questions
 
 **1. What is your MDP?**
 States: board + current piece + queue (and the hidden 7-bag state). Actions: 40 placements (only legal ones). Transitions: the board change is fixed, the next piece is random (7-bag), so P is stochastic. Reward: +1 per piece, +10 x lines^2, 0 at game over. Gamma = 0.95. The game ends at topout. We truncate at 500 pieces. The observation (board, current piece, queue) shows everything that matters for the current placement. Only the remaining 7-bag contents, which decide later pieces, are hidden. So the env is almost fully observable. Our agent sees far less: only afterstate features -> partially observed state representation.
@@ -194,10 +194,60 @@ One run can be lucky or unlucky because of random pieces and random exploration.
 The library never stops a game. A good agent could play forever and one run would take too long. The cap keeps the compute small. It is truncation, not game over: we still bootstrap from the next state. The drawback: we measure play only up to 500 pieces.
 
 **8. Where does the agent fail?**
-Answer in general: it creates holes that are hard to remove, it can build a tall stack when the pieces are unlucky (an unlucky piece order), and it cannot see the next piece. Our features do not show the exact board shape. The numbers and the failure clip: TBD by the team after the runs (numbers from results/summary.json).
+In general: it creates holes that are hard to remove, it can build a tall stack when the pieces are unlucky, and it cannot see the next piece. Our features do not show the exact board shape. In our runs: the failure clip is A_main seed 5 on eval game seed 10000003. It stops after 39 lines and 123 pieces. But this is not a piece order that the agent cannot handle. In `results/A_main/seed5/final_eval.csv`, the same agent on the same game seed 10000003 got 198 lines and 500 pieces, and all 20 final eval games of seed 5 reached the cap. The clip is the shortest of 20 fresh replays (made by `record.py`). It differs from `final_eval.csv` because ties between equal actions are broken at random, and the random state is different in the replay. So one unlucky tie-break chain can end a game early, even for a good agent. The weakest seed is A_main seed 2 (54.5 lines on average). Method B fails much earlier: it dies after about 32 pieces and clears almost no lines (see section 5).
 
 **9. What does the topout flag fix?**
 For a game-over placement the library returns an all-zero board. Features computed from it would look like a perfect empty board, so the agent would think dying is great. We compute our own features and set topout = 1 (the other features are 0). The table also has one extra key for topout. The agent can then learn that topout is very bad.
 
 **10. How did you choose the hyperparameters?**
-First we did short pilot runs on seed 1 (see results/budget.md). With alpha = 0.01 the linear agent learned almost nothing in 600 episodes, because our features are small numbers (0 to 1), so each step is small. With alpha = 0.03 it learned well. So we use alpha = 0.03 and 1000 episodes. Then a small sweep checked alpha (0.01, 0.1) and gamma (0.9, 0.99), one factor at a time, on sweep seeds 101 and 102 only. Honest note: the pilot used seed 1, but it only chose alpha and the number of episodes. The shaping constants (0.1, 0.02) and the bin edges were set by hand. Which sweep values won: TBD by the team after the runs (numbers from results/summary.json).
+First we did short pilot runs on seed 1 (see results/budget.md). With alpha = 0.01 the linear agent learned almost nothing in 600 episodes, because our features are small numbers (0 to 1), so each step is small. With alpha = 0.03 it learned well. So we use alpha = 0.03 and 1000 episodes. Then a small sweep checked alpha (0.01, 0.1) and gamma (0.9, 0.99), one factor at a time, on sweep seeds 101 and 102 only. Honest note: the pilot used seed 1, but it only chose alpha and the number of episodes. The shaping constants (0.1, 0.02) and the bin edges were set by hand. Sweep result (2 seeds, final lines): alpha = 0.01 gave 7.8, alpha = 0.1 gave 196.2, gamma = 0.9 gave 192.8, gamma = 0.99 gave 193.6. So alpha = 0.01 is too small (as in the pilot). Alpha = 0.1 and both gamma values work as well as or better than our main setting. We kept alpha = 0.03 and gamma = 0.95 because we chose them before the sweep. We did not tune on the final result.
+
+**11. Which method won, and why?**
+Method A (linear approximation) won clearly. A_main: 166.0 +- 55.9 lines and 430.2 +- 130.4 pieces. B_main: 0.1 +- 0.1 lines and 31.6 +- 0.6 pieces. Random: 0.0 lines, 19.3 pieces. Heuristic (fewest holes): 12.1 lines, 58.2 pieces. The maximum is 200 lines (500 pieces). Why: A has only 7 weights, and they are shared by all boards, so it should generalise (Lecture 09; this is our hypothesis, we did not test it). B has a table, and 1000 episodes are far too few to fill it, so most keys are never seen (only 36 to 38 of 321 keys were visited in a B_main checkpoint). B is only a little better than random in survival (31.6 vs 19.3 pieces) and does not clear lines. A also beats the heuristic by a wide margin. A takes more time: 26.2 min per run against 6.2 min for B.
+
+**12. Did reward shaping help?**
+No. In our runs it did not help. A_main (with shaping): 166.0 +- 55.9 lines. A_default_reward (no shaping): 194.2 +- 3.9 lines. Per seed, A_main: 196.8, 54.5, 185.9, 196.6, 196.1. Per seed, no shaping: 196.1, 196.9, 196.0, 195.7, 186.5. Four of five A_main seeds are as good as the default. Seed 2 is the problem and makes the std big. We report this as it is. Theory says potential-based shaping keeps the best policy, so this is not a contradiction. Theory is about the best policy, not about how fast or how stably a linear learner finds it. Our explanation is a HYPOTHESIS, we did not test it: (a) the env already gives +1 per piece, which is a strong survival signal, so the shaping adds little; (b) shaping adds noise to the targets, and with alpha = 0.03 this may make the weights unstable in one seed; (c) at the last step Phi(terminal) = 0, so the agent gets F = -Phi(s) at topout (a bonus when the board is bad, see 2.3), which adds a small pull in a wrong direction near the end. We have only 5 seeds, so one bad seed counts a lot.
+
+**13. Did the epsilon decay matter?**
+Yes. A_fast_decay (epsilon reaches the minimum after 20% of training) gave 53.3 +- 28.6 lines. The slow decay (65%) gave 166.0 +- 55.9. So slow decay is better in our setup: a possible reason (hypothesis, not tested) is that the agent needs more exploration time before it commits.
+
+**14. Did the bins or the exploration function help method B?**
+No. Coarse bins 0.0 lines, main bins 0.1, fine bins 0.0. Exploration function (B_explore_fn): 0.1 +- 0.2 lines and 28.1 pieces. All are close to zero. So the problem is not the bin size or the exploration rule. The table cannot learn to clear lines in 1000 episodes.
+
+---
+
+## 5. What happened in our runs
+
+All 53 runs finished. The numbers below come from `results/summary.json` and the files in `results/`. Lines are the mean of 20 greedy games per seed, then mean +- std over 5 seeds. A game stops at 500 pieces, so the maximum is 200 lines.
+
+**Main result.**
+- A_main: 166.0 +- 55.9 lines, 430.2 +- 130.4 pieces.
+- B_main: 0.1 +- 0.1 lines, 31.6 +- 0.6 pieces.
+- Random: 0.0 lines, 19.3 pieces. Heuristic: 12.1 lines, 58.2 pieces.
+- The std of the heuristic is 0 because it is deterministic and plays the same evaluation games.
+- Four of the five A_main seeds end near the cap: 196.8, 185.9, 196.6, 196.1 lines. Seed 2 ends at 54.5.
+
+**Surprise: shaping did not help.**
+- Without shaping (A_default_reward): 194.2 +- 3.9 lines. Per seed: 196.1, 196.9, 196.0, 195.7, 186.5.
+- With shaping (A_main): 166.0 +- 55.9. The default reward was better and more stable.
+- Seed 2 of A_main learned slowly and not steadily. Its evaluation lines were 27.4 at episode 800, 97.5 at episode 900, and 59.95 at episode 1000 (final test: 54.5). The pieces were 101, 273, and 185 at the same points. Other seeds of A_main were above 140 lines at episode 800 and near 180 to 197 at episode 1000.
+- Possible reasons are in question 12. They are hypotheses, not proofs.
+
+**Epsilon decay.** Fast decay (20%) gave 53.3 +- 28.6 lines. Slow decay (65%) is much better. Per seed for fast decay: 110.4, 42.5, 36.6, 36.2, 40.9.
+
+**Method B never clears lines.**
+- Coarse bins 0.0, main bins 0.1, fine bins 0.0 lines. Exploration function: 0.1 +- 0.2 lines, 28.1 pieces.
+- Probable reason (hypothesis): the table has to visit each key many times, and 1000 episodes of about 30 pieces each give very few updates (about 27 000 steps). It also does not generalise between keys. Changing the bins did not fix this.
+
+**Sweep (2 seeds, 101 and 102).** alpha = 0.01: 7.8 lines. alpha = 0.1: 196.2. gamma = 0.9: 192.8. gamma = 0.99: 193.6. Main setting is alpha = 0.03, gamma = 0.95. Only a tiny alpha is clearly bad.
+
+**Videos (A_main seed 5, the median seed, eval game seed 10000001).** The replay is a fresh greedy replay, so numbers may differ a little from `final_eval.csv` (ties are broken at random with a different rng state).
+- Early (10% checkpoint): 0 lines, 29 pieces.
+- Middle (50%): 56 lines, 167 pieces.
+- Final: 195 lines, 500 pieces (it hit the cap).
+- Other final (B_main seed 3): 0 lines, 27 pieces.
+- Failure clip (A_main seed 5, game seed 10000003): 39 lines, 123 pieces. This game is the shortest of 20 fresh replays. In `final_eval.csv` the same agent on the same game seed has 198 lines and 500 pieces, so this clip is an unlucky replay, not a typical result.
+
+**Time-lapse and the 50% dip.** Lines at checkpoints 0% to 100%: 0, 0, 4, 194, 196, 56, 193, 193, 195, 198, 195. The agent is good already at 30%. But at 50% it drops to 56 lines, then recovers. So learning is not monotone: a checkpoint can be worse than the one before. This is also why we keep several checkpoints and several seeds.
+
+**Compute.** CPU: AMD Ryzen 7 5800HS (16 logical cores). We used 12 parallel worker processes. All 53 jobs took about 79 minutes of wall time (`results/tmp/run_all.log`). Average train time per run: 26.2 min for A, 6.2 min for B (`results/results_table.md`).

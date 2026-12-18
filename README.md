@@ -11,8 +11,6 @@
 - Website: https://parsa-mansouri.github.io/tetris-ai-course-project/
 - Repository: https://github.com/Parsa-Mansouri/tetris-ai-course-project
 
-> **Note for the team:** Only the results table (between the `RESULTS_TABLE` markers, Section 10) is filled automatically by `scripts/make_report_assets.py`. All other `TBD` places must be filled by hand. Copy numbers from `results/summary.json` (and `website/public/data/experiments.json` for the findings). Prose parts say `TBD by the team after the runs`.
-
 **Contents:** 1 Abstract, 2 Environment, 3 MDP, 4 State representation, 5 Methods, 6 Reward design, 7 Exploration, 8 Baselines, 9 Experimental setup, 10 Results, 11 Design choices, 12 Videos, 13 Discussion, 14 Conclusion, 15 How to run, 16 References, 17 Team contributions, 18 AI use declaration.
 
 ---
@@ -21,7 +19,7 @@
 
 Tetris is a hard environment for reinforcement learning (RL). The state space is huge, the pieces come in random order, and a bad placement (a hole) hurts the agent many moves later. We train an agent to play Tetris (10 x 20 board) in the `tetris-gymnasium` environment. We compare two methods from the course: **approximate Q-learning** with a linear value function (Lecture 09) and **tabular Q-learning** on binned features (Lecture 08). Both learn the value of the board *after* a placement (an afterstate). We use potential-based reward shaping, an epsilon-greedy schedule that decays with the episode number, and we compare against a random agent and a simple hand rule.
 
-Main result: the best method clears **TBD (filled by scripts/make_report_assets.py)** lines per game (mean over 5 seeds, greedy policy, 20 evaluation games per seed, piece cap 500), against **TBD (filled by scripts/make_report_assets.py)** for the random agent.
+Main result: the best method is approximate Q-learning (Method A). It clears **166.0 $\pm$ 55.9** lines per game (mean $\pm$ std over 5 seeds, greedy policy, 20 evaluation games per seed, piece cap 500, so the maximum is 200 lines). The random agent clears **0.0** lines, the hand rule clears **12.1**, and tabular Q-learning (Method B) clears only **0.1 $\pm$ 0.1**. In the median seed, Method A plays up to the 500-piece cap. Reward shaping did not help in our runs: the default reward gave 194.2 $\pm$ 3.9 lines.
 
 ---
 
@@ -48,7 +46,7 @@ Main result: the best method clears **TBD (filled by scripts/make_report_assets.
 | Actions $A$ | 40 placements: $a = 4x + \mathrm{rot}$, with column $x \in \lbrace 0..9 \rbrace$ and rotation $\mathrm{rot} \in \lbrace 0..3 \rbrace$. In each state only the legal placements are allowed. |
 | Transition $P(s' \mid s,a)$ | The piece is dropped in column $x$ with rotation $\mathrm{rot}$, full rows are removed, and the next piece is taken from the 7-bag. The board change is deterministic. The next piece is random (7-bag), so $P$ is **stochastic**. |
 | Reward $R(s,a,s')$ | $+1$ for each placed piece, plus $10 \cdot \ell^2$ for $\ell$ cleared lines (0 lines: +1, 1: +11, 2: +41, 3: +91, 4: +161). The placement that ends the game gives $0$. |
-| Discount $\gamma$ | 0.95 (config value; the sweep in Section 11.5 checks 0.9/0.95/0.99, outcome: TBD by the team after the runs (numbers from results/summary.json)). |
+| Discount $\gamma$ | 0.95 (config value; the sweep in Section 11.5 checks 0.9/0.95/0.99, outcome: $\gamma = 0.9$ gave 192.8 lines and $\gamma = 0.99$ gave 193.6 lines, mean over 2 sweep seeds; both are close to each other, so $\gamma$ matters little here). |
 | Termination | The next piece cannot be placed at the top (game over). Terminal value is 0, so the target is just $R$. |
 | Truncation | After 500 placed pieces (our `piece_cap`). Truncation is **not** terminal: the update still bootstraps from $s'$. |
 | Opponent | None. This is a single-agent problem. |
@@ -231,7 +229,7 @@ Main runs use reach_frac = 0.65 and 1000 episodes: $0.65 \cdot 1000 = 650$ episo
 
 ## 9. Experimental setup
 
-Values are read from `configs/*.yaml`. Numbers marked TBD must be copied by hand from the pilot run (`results/budget.md`) and `results/summary.json`.
+Values are read from `configs/*.yaml`. Pilot numbers are in `results/budget.md`, final numbers are in `results/summary.json`.
 
 | Setting | Method A (A_main) | Method B (B_main) |
 |---|---|---|
@@ -247,11 +245,11 @@ Values are read from `configs/*.yaml`. Numbers marked TBD must be copied by hand
 | Random seeds | 5 (seeds 1-5) | 5 (seeds 1-5) |
 | Evaluation | 20 greedy games, every 100 episodes (and at episode 0) | 20 greedy games, every 100 episodes (and at episode 0) |
 
-**How hyperparameters were chosen.** First, short pilot runs on seed 1 (see `results/budget.md`) showed that Method A does not learn with the brief's starting step size: with $\alpha \le 0.01$ it cleared almost no lines in 600 episodes, because the features are scaled to about $[0,1]$ and each weight step is small. With $\alpha = 0.03$ it learned. So we set $\alpha = 0.03$ and 1000 episodes. Then a small sweep checked this choice, one factor at a time around $\alpha=0.03$, $\gamma=0.95$: $\alpha \in \lbrace 0.01, 0.1 \rbrace$ and $\gamma \in \lbrace 0.9, 0.99 \rbrace$ (`A_sweep_*`, figure `media/exp_sweep_A.png`). The sweep uses seeds **101 and 102 only**. Honest note: the pilot used seed 1, which is also a reported seed, but the pilot only fixed $\alpha$ and the training length. The $c_h$, $c_b$ and bin edges were set by hand (simple, small values). The tabular $\alpha = 0.1$ is the config default; a pilot with 0.3 was not clearly better.
+**How hyperparameters were chosen.** First, short pilot runs on seed 1 (see `results/budget.md`) showed that Method A does not learn with the brief's starting step size: with 600 episodes it cleared only about 6 to 8 lines ($\alpha = 0.01$) or 0 lines ($\alpha = 0.001$), against 29.5 lines with $\alpha = 0.03$ (the $\alpha = 0.03$ pilot run was without shaping). The reason is that the features are scaled to about $[0,1]$ and each weight step is small. With $\alpha = 0.03$ it learned. So we set $\alpha = 0.03$ and 1000 episodes. Then a small sweep checked this choice, one factor at a time around $\alpha=0.03$, $\gamma=0.95$: $\alpha \in \lbrace 0.01, 0.1 \rbrace$ and $\gamma \in \lbrace 0.9, 0.99 \rbrace$ (`A_sweep_*`, figure `media/exp_sweep_A.png`). The sweep uses seeds **101 and 102 only**. Honest note: the pilot used seed 1, which is also a reported seed, but the pilot only fixed $\alpha$ and the training length. The $c_h$, $c_b$ and bin edges were set by hand (simple, small values). The tabular $\alpha = 0.1$ is the config default; a pilot with 0.3 was not clearly better.
 
 **Evaluation protocol.**
 - Greedy policy ($\varepsilon = 0$, no learning) for **20 fixed evaluation games**. Evaluation game $i$ ($i = 0, \dots, 19$) uses env seed `10000000 + i + 1`, the same for every method.
-- An evaluation is done at episode 0, every **30 training episodes**, and at the end.
+- An evaluation is done at episode 0, every **100 training episodes**, and at the end.
 - Training episode $k$ of run seed $s$ uses env seed $s \cdot 100000 + k + 1$.
 - **5 seeds (1 to 5)** for every method and baseline. The tables show mean $\pm$ std **over seeds** (std of the 5 per-seed means).
 
@@ -259,7 +257,7 @@ Values are read from `configs/*.yaml`. Numbers marked TBD must be copied by hand
 - *Lines cleared* per game (unshaped), the main metric.
 - *Pieces placed* per game (max 500).
 - *Episodes to threshold:* the first evaluation whose mean lines is at least 50% of that seed's final mean lines.
-- *Training time* in minutes (CPU: TBD (filled by scripts/make_report_assets.py)).
+- *Training time* in minutes (CPU: AMD Ryzen 7 5800HS, 16 logical cores, no GPU). We ran 12 worker processes in parallel. All 53 runs took about 79 minutes of wall time (`results/tmp/run_all.log`). Mean training time per run: 26.2 minutes for Method A and 6.2 minutes for Method B (mean over 5 seeds, from `results/summary.json`). These times are measured while 12 runs shared the CPU, so a single run alone would be faster.
 - Learning curves use a moving average of window 20 episodes, mean over seeds with a $\pm 1$ std band.
 
 ---
@@ -269,55 +267,79 @@ Values are read from `configs/*.yaml`. Numbers marked TBD must be copied by hand
 All numbers: greedy policy, mean $\pm$ std over 5 seeds (each seed = mean of 20 evaluation games).
 
 <!-- RESULTS_TABLE_START -->
-TBD (filled by scripts/make_report_assets.py)
+| Method | Final lines (mean ± std) | Pieces placed (mean ± std) | Episodes to threshold | Train time (min) |
+|---|---|---|---|---|
+| Approximate Q-learning (linear) | 166.0 ± 55.9 | 430.2 ± 130.4 | 480 ± 223 | 26.2 |
+| Tabular Q-learning (afterstate bins) | 0.1 ± 0.1 | 31.6 ± 0.6 | 900 ± 0 | 6.2 |
+| Random agent | 0.0 ± 0.0 | 19.3 ± 0.5 | - | - |
+| Heuristic (fewest holes) | 12.1 ± 0.0 | 58.2 ± 0.0 | - | - |
+
+*Mean ± std over 5 seeds (std over the per-seed means, ddof=0), each seed scored on 20 greedy evaluation games. 5 seeds x 20 greedy eval games. Threshold: first evaluation whose mean lines >= 50% of that seed's final mean lines.*
 <!-- RESULTS_TABLE_END -->
+
+For Method B the threshold is defined only for seed 5, the one seed with final lines > 0. Seeds 1-4 ended at 0 lines, so 900 ± 0 comes from one seed and means little. For Method A, all 5 seeds count (they reach the threshold at episodes 300, 800, 700, 300 and 300).
 
 ![Learning curves](media/curves_main.png)
 
 *Figure 3. Learning curves (lines cleared, moving average of 20 episodes, mean over 5 seeds, shaded ±1 std).*
 
-What the curves show: TBD by the team after the runs (numbers from results/summary.json).
+What the curves show: the curves use training games, so they include random exploration. Method A starts to learn after about 200 episodes. Its moving average is 0.4 lines at episode 200, 12.7 at episode 300, 76.1 at episode 500, and 150.4 at episode 1000 (mean over 5 seeds). Its training curve keeps rising while $\varepsilon$ falls, because less exploration means fewer random mistakes. The greedy evaluation (every 100 episodes) jumps earlier: the mean over 5 seeds is 2.9 lines at episode 200 and 117.5 at episode 300. Method B stays flat near 0 lines for all 1000 episodes (0.1 at the end), which is only a little above the random agent (0.0 lines, 19.3 pieces). The hand rule is a flat reference at 12.1 lines. In the greedy evaluation, Method A passes it between episode 200 and episode 300. The wide band for Method A comes from seed 2, which learned slowly (greedy evaluation 27.4 lines at episode 800) and ended at 54.5 lines, while the other 4 seeds ended at 185.9 to 196.8 lines.
 
 ---
 
 ## 11. Analysis of design choices
 
-One factor changes at a time. Each run uses 5 seeds. Findings: TBD by the team after the runs (numbers from results/summary.json).
+One factor changes at a time. Each run uses 5 seeds. Findings (final greedy lines, mean $\pm$ std over 5 seeds unless noted):
+- Default reward (no shaping) beat shaped reward: 194.2 $\pm$ 3.9 against 166.0 $\pm$ 55.9.
+- Slow epsilon decay beat fast decay: 166.0 against 53.3 $\pm$ 28.6.
+- The number of bins did not matter for Method B: all variants stayed near 0 lines.
+- The exploration function did not help Method B: 0.1 $\pm$ 0.2 lines.
+- Step size $\alpha$ matters a lot for Method A. $\gamma$ matters little (sweep, 2 seeds only).
 
 ### 11.1 Reward shaping (A_main vs A_default_reward)
 Factor: `reward.shaped` true or false.
 
 ![Reward shaping](media/exp_reward_shaping.png)
 
-Result and explanation: TBD by the team after the runs (numbers from results/summary.json).
+Result: without shaping (`A_default_reward`) the agent cleared **194.2 $\pm$ 3.9** lines and 5 of 5 seeds ended between 186.5 and 196.9 lines (mean $\pm$ std over 5 seeds, 20 greedy games each). With shaping (`A_main`) it cleared **166.0 $\pm$ 55.9** lines. So in our runs shaping did **not** help. It made the result less stable. Seed 2 of `A_main` learned slowly: its greedy evaluation was 27.4 lines at episode 800, 97.5 at episode 900, and 60.0 at episode 1000, and its final evaluation was 54.5 lines. The other 4 shaped seeds ended at 185.9 to 196.8 lines. Default reward also learned faster on average: the greedy mean over 5 seeds at episode 200 was 64.0 lines, against 2.9 with shaping.
+
+Explanation (our hypothesis, we did not test it): the environment already gives +1 reward for each placed piece, which is a strong survival signal. The shaping term $F = \gamma \Phi(s') - \Phi(s)$ adds more signal, but it can also add noise. On a game-over step $\Phi$ of the terminal state is 0, so $-\Phi(s)$ becomes a bonus when the old board was bad (many holes and a bumpy surface). This can make a risky ending look less bad. Shaping may also need a different step size than $\alpha = 0.03$. Our test cannot say which of these reasons is true.
 
 ### 11.2 Epsilon decay speed (A_main vs A_fast_decay)
 Factor: reach_frac 0.65 or 0.2.
 
 ![Epsilon decay](media/exp_eps_decay.png)
 
-Result and explanation: TBD by the team after the runs (numbers from results/summary.json).
+Result: with the slow schedule (`A_main`, reach_frac 0.65) the agent cleared **166.0 $\pm$ 55.9** lines. With the fast schedule (`A_fast_decay`, reach_frac 0.2) it cleared **53.3 $\pm$ 28.6** lines (mean $\pm$ std over 5 seeds, 20 greedy games each). Slow decay is clearly better. The greedy mean at episode 1000 is 49.4 lines for fast decay (the 53.3 above is the final evaluation).
+
+Possible explanation (hypothesis, not tested): with fast decay, $\varepsilon$ reaches 0.01 after only 200 episodes. After that the agent explores almost nothing, and it may see fewer different boards while the weights are still bad. With slow decay the agent explores for 650 episodes and finds good placements first. The weight update uses the max over the next afterstates, so it needs good data about many boards.
 
 ### 11.3 Number of bins (B_coarse_bins vs B_main vs B_fine_bins)
 Factor: `max_height` bin edges ([10], [5,10,15], [3,6,9,12,15,18]).
 
 ![Bins](media/exp_bins.png)
 
-Result and explanation: TBD by the team after the runs (numbers from results/summary.json).
+Result: all three bin settings stayed near zero. `B_coarse_bins` gave **0.04 $\pm$ 0.08** lines, `B_main` gave **0.07 $\pm$ 0.14**, and `B_fine_bins` gave **0.0 $\pm$ 0.0** (mean $\pm$ std over 5 seeds, 20 greedy games each). The differences are far smaller than the spread, so we cannot say that one setting is better.
+
+Possible explanation (hypothesis, not tested): the table learns only for keys that it has visited. We checked one part of this: in the checkpoint `ckpt_100.json` of `B_main`, only 36 to 38 of the 321 keys have a visit count above 0. With 1000 episodes and about 30 pieces per episode, a table agent sees few boards, and almost all of them lose in about 30 pieces. Finer bins make more keys, so each key gets fewer visits. Coarser bins lose more detail. We think neither fixes the real problem: the table never finds a way to clear lines, so there is no good reward to spread around.
 
 ### 11.4 Exploration function (B_main vs B_explore_fn)
 Factor: epsilon-greedy or $f(u,n) = u + k/(n+1)$.
 
 ![Exploration function](media/exp_explore_fn.png)
 
-Result and explanation: TBD by the team after the runs (numbers from results/summary.json).
+Result: the exploration function $f(u,n) = u + k/(n+1)$ (`B_explore_fn`) gave **0.1 $\pm$ 0.2** lines and 28.1 pieces, against **0.1 $\pm$ 0.1** lines for epsilon-greedy `B_main` (mean $\pm$ std over 5 seeds, 20 greedy games each). There is no real difference. The final pieces were 28.1 for `B_explore_fn` and 31.6 for `B_main`, which is even a little lower.
+
+Possible explanation (hypothesis, not tested): the bonus $k/(n+1)$ pushes the agent to try rarely visited keys. But the main problem of Method B is not a lack of tries. The table keys are about board features, and a good placement and a bad placement may often fall in the same key, so extra visits may not give a better estimate of what to do.
 
 ### 11.5 Hyperparameter sweep for Method A
 Factor: $\alpha$ and $\gamma$ (sweep seeds 101, 102 only).
 
 ![Sweep A](media/exp_sweep_A.png)
 
-Result and explanation: TBD by the team after the runs (numbers from results/summary.json).
+Result (2 seeds only: 101 and 102, so treat this as a rough check; final greedy lines, mean over 2 seeds): $\alpha = 0.01$ gave **7.8** lines, $\alpha = 0.1$ gave **196.2**, $\gamma = 0.9$ gave **192.8**, and $\gamma = 0.99$ gave **193.6**. The main setting ($\alpha = 0.03$, $\gamma = 0.95$) is not part of this 2-seed sweep, because it uses seeds 1 to 5.
+
+Possible explanation (hypothesis, not tested): the features are scaled to about $[0,1]$, so with $\alpha = 0.01$ the weights move too slowly in 1000 episodes. A larger $\alpha$ of 0.1 worked well and reached almost the cap of 200 lines. The two $\gamma$ values gave nearly the same result, so the discount is not sensitive here. Our main choice $\alpha = 0.03$ is therefore not the best one we tried. $\alpha = 0.1$ looks better, but we did not run it with 5 seeds.
 
 ---
 
@@ -328,39 +350,48 @@ Clips of the best method at different stages of training (greedy policy). GitHub
 **Early (10% of training)**
 
 <!-- DRAG media/clip_early.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_early.mp4](media/clip_early.mp4). The best method after 10% of training.
+Fallback: [clip_early.mp4](media/clip_early.mp4). Game numbers: 0 lines, 29 pieces (A_main seed 5, the median seed, checkpoint at 10% of training, evaluation game seed 10000001). The best method after 10% of training.
 
 **Middle (50% of training)**
 
 <!-- DRAG media/clip_middle.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_middle.mp4](media/clip_middle.mp4). The best method after 50% of training.
+Fallback: [clip_middle.mp4](media/clip_middle.mp4). Game numbers: 56 lines, 167 pieces (same seed and game, checkpoint at 50%). The best method after 50% of training.
 
 **Final (100% of training)**
 
 <!-- DRAG media/clip_final.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_final.mp4](media/clip_final.mp4). The best method at the end of training.
+Fallback: [clip_final.mp4](media/clip_final.mp4). Game numbers: 195 lines, 500 pieces (same seed and game, final checkpoint). The game ended at the piece cap, not by losing. The best method at the end of training.
 
 **Other method, final**
 
 <!-- DRAG media/clip_other_final.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_other_final.mp4](media/clip_other_final.mp4). The other method at the end of training, for comparison.
+Fallback: [clip_other_final.mp4](media/clip_other_final.mp4). Game numbers: 0 lines, 27 pieces (B_main seed 3, final checkpoint, same evaluation game seed 10000001). The other method at the end of training, for comparison.
 
 **Failure case**
 
 <!-- DRAG media/clip_failure.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_failure.mp4](media/clip_failure.mp4). The final best agent in its shortest evaluation game. Why it failed: TBD by the team after the runs (numbers from results/summary.json).
+Fallback: [clip_failure.mp4](media/clip_failure.mp4). The shortest of 20 fresh greedy replays of the final A_main seed 5 agent on game seed 10000003: 39 lines, 123 pieces. This is not a typical game. In `final_eval.csv` the same agent on the same game seed (so the same piece order) cleared 198 lines and placed 500 pieces, and all 20 final evaluation games of seed 5 reached the 500-piece cap. The big difference comes from random tie-breaking between equal moves (a different random state in the replay), not from the pieces. We picked the shortest replay on purpose to show a failure.
+
+Why it failed (we looked at the last frames of the replay with a script): holes were not the problem. The board had only 3 holes at the end. The problem was a tall, uneven stack. Around piece 100 the column heights were 2, 6, 7, 10, 10, 7, 9, 10, 8, 3. By piece 123 they were 0, 5, 10, 17, 19, 19, 19, 7, 4, 5 on a board that is 20 rows high. Column 9 stayed empty (height 0) from piece 102 to piece 116, like a deep well, and the middle columns grew to height 19, so new pieces could not be placed any more. Column 0 was empty only in the last 7 pieces (117 to 123). The agent stacked on the middle and did not bring the heights down by clearing lines (lines stayed at 34 from piece 102 to 111, 10 pieces with no clear, and at 38 from piece 112 to 116). This one bad game came from the random tie-breaking in this replay, not from a hard piece order. A possible reason for the weakness (hypothesis, not tested): the agent saw few tall boards in training, so it did not learn how to bring a tall stack down.
+
+**Time-lapse (all checkpoints in one video)**
+
+<!-- DRAG media/clip_timelapse.mp4 INTO THE GITHUB EDITOR HERE -->
+Fallback: [clip_timelapse.mp4](media/clip_timelapse.mp4). The same evaluation game played by the A_main seed 5 agent at 11 checkpoints, from 0% to 100% of training. Lines cleared at the checkpoints 0% to 100%: 0, 0, 4, 194, 196, 56, 193, 193, 195, 198, 195. Learning is not monotone: the 50% checkpoint has a dip (56 lines) between 196 and 193. Replay numbers are a fresh greedy replay and can differ from `final_eval.csv`. For most clips the difference is small, but for the failure clip it is large (39 lines against 198 lines), because that clip is the shortest of 20 replays.
 
 ---
 
 ## 13. Discussion
 
-- **Why one method did better:** TBD by the team after the runs (numbers from results/summary.json). Link the answer to generalisation (Lecture 09, slide 13): a linear function shares weights across boards, a table does not.
-- **Failure cases:** TBD by the team after the runs (numbers from results/summary.json), see the failure clip in Section 12.
+- **Why one method did better:** Method A cleared 166.0 $\pm$ 55.9 lines and Method B cleared 0.1 $\pm$ 0.1 lines (mean $\pm$ std over 5 seeds). Possible explanation (hypothesis, not tested): generalisation (Lecture 09, slide 13). A linear function $Q_w(s,a) = \sum_{i} w_i f_i(s,a)$ shares its weights across all boards. When the agent learns that holes are bad on one board, this helps on every board. The table of Method B (321 keys in `B_main`) updates only the key that was visited, so each key must learn on its own, and the keys that matter for clearing lines are rarely reached. Method B also loses information in the bins. With about 30 pieces per game, it gets little data from good boards. Method A learns a good rule from the same data.
+- **Failure cases:** (1) Method B fails in all its variants (4 variants, 5 seeds each): the best mean is 0.12 lines (`B_explore_fn`). (2) Method A seed 2 with shaping (54.5 lines) learned late and dropped in the last 100 episodes (97.5 lines at episode 900, 60.0 at episode 1000), which gives the large std of 55.9. (3) In the failure clip (the shortest of 20 fresh replays), A_main seed 5 reached a stack of height 19 with only 3 holes and lost after 39 lines. In `final_eval.csv` the same game seed gave 198 lines, so this clip is a rare bad game. Details are in Section 12. Also, learning is not monotone: in the time-lapse the 50% checkpoint cleared 56 lines, between 196 and 193.
 - **Limitations (general):**
   - The agent sees only a few board features, so it cannot tell two different boards with the same features apart (partial state representation).
   - Method A is linear, so it cannot model feature interactions. Method B loses detail in the bins.
   - We use grouped placements, so the agent does not learn to slide or rotate a piece in the air, and it does not use the hold slot or the queue.
-  - Piece cap 500 means we measure play up to 500 pieces only.
+  - Piece cap 500 means we measure play up to 500 pieces only. This is a ceiling of 200 lines (500 pieces x 4 cells / 10 columns). Most good runs are near this ceiling (for example the default-reward run: 194.2 ± 3.9 lines; 4 of 5 A_main seeds: about 186 to 196.8 lines), so the cap limits what we can measure: we cannot tell a good agent from a very good one.
+  - The step size $\alpha = 0.03$ was tuned on a pilot with seed 1, which is also a reported seed. The sweep has only 2 seeds (101, 102), and it shows that $\alpha = 0.1$ would probably have been better.
+  - Shaping hurt in our runs (166.0 against 194.2 lines), although it is meant to help. We did not test why, so our explanation in Section 11.1 is only a hypothesis.
   - 5 seeds give a rough estimate of the spread. A small CPU budget limits the number of episodes.
 - **What we would try next:** richer features (for example column heights, wells), a small neural network (DQN), using the next piece in the state, and tuning $c_h$ and $c_b$.
 
@@ -368,7 +399,7 @@ Fallback: [clip_failure.mp4](media/clip_failure.mp4). The final best agent in it
 
 ## 14. Conclusion
 
-TBD by the team after the runs (numbers from results/summary.json): one paragraph with the final numbers (best method, mean lines $\pm$ std over 5 seeds, random baseline, main design-choice findings).
+Approximate Q-learning with a linear value function was the best method. It cleared 166.0 $\pm$ 55.9 lines and placed 430.2 $\pm$ 130.4 pieces per game (mean $\pm$ std over 5 seeds, 20 greedy games per seed, piece cap 500). Four of five seeds reached 185.9 to 196.8 lines, close to the cap of 200. Tabular Q-learning cleared 0.1 $\pm$ 0.1 lines, the random agent 0.0, and the hand rule 12.1. The linear method generalises across boards, and the table does not. Among the design choices, a slow epsilon decay mattered a lot (166.0 against 53.3 lines), and a larger step size helped (196.2 lines for $\alpha = 0.1$ against 7.8 for $\alpha = 0.01$, 2 sweep seeds). Surprisingly, reward shaping did not help: the default reward gave 194.2 $\pm$ 3.9 lines and was more stable. The number of bins and the exploration function did not change the result of the table method. The main limits are the piece cap, the small number of seeds, and tuning on seed 1.
 
 ---
 
