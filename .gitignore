@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Large or temporary files
+*.npz
+results/**/tmp/
+# Website
+website/node_modules/
+website/.next/
+website/out/
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
