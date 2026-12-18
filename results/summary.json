@@ -1,0 +1,175 @@
+{
+ "generated_at": "2026-12-18T23:24:23+00:00",
+ "n_seeds": 5,
+ "piece_cap": 500,
+ "eval_episodes": 20,
+ "ma_window": 20,
+ "threshold_rule": "first evaluation whose mean lines >= 50% of that seed's final mean lines",
+ "methods": [
+  {
+   "key": "A_main",
+   "label": "Approximate Q-learning (linear)",
+   "kind": "method",
+   "final_lines_mean": 165.96,
+   "final_lines_std": 55.9041,
+   "final_pieces_mean": 430.23,
+   "final_pieces_std": 130.3913,
+   "episodes_to_threshold_mean": 480.0,
+   "episodes_to_threshold_std": 222.7106,
+   "train_minutes_mean": 26.1613,
+   "episodes": 1000
+  },
+  {
+   "key": "B_main",
+   "label": "Tabular Q-learning (afterstate bins)",
+   "kind": "method",
+   "final_lines_mean": 0.07,
+   "final_lines_std": 0.14,
+   "final_pieces_mean": 31.56,
+   "final_pieces_std": 0.6078,
+   "episodes_to_threshold_mean": 900.0,
+   "episodes_to_threshold_std": 0.0,
+   "train_minutes_mean": 6.2443,
+   "episodes": 1000
+  },
+  {
+   "key": "random",
+   "label": "Random agent",
+   "kind": "baseline",
+   "final_lines_mean": 0.0,
+   "final_lines_std": 0.0,
+   "final_pieces_mean": 19.31,
+   "final_pieces_std": 0.5229,
+   "episodes_to_threshold_mean": null,
+   "episodes_to_threshold_std": null,
+   "train_minutes_mean": 0.0,
+   "episodes": null
+  },
+  {
+   "key": "heuristic",
+   "label": "Heuristic (fewest holes)",
+   "kind": "baseline",
+   "final_lines_mean": 12.1,
+   "final_lines_std": 0.0,
+   "final_pieces_mean": 58.25,
+   "final_pieces_std": 0.0,
+   "episodes_to_threshold_mean": null,
+   "episodes_to_threshold_std": null,
+   "train_minutes_mean": 0.0,
+   "episodes": null
+  }
+ ],
+ "experiments": {
+  "reward_shaping": {
+   "runs": [
+    {
+     "key": "A_main",
+     "final_lines_mean": 165.96,
+     "final_lines_std": 55.9041,
+     "n_seeds": 5
+    },
+    {
+     "key": "A_default_reward",
+     "final_lines_mean": 194.23,
+     "final_lines_std": 3.8866,
+     "n_seeds": 5
+    }
+   ]
+  },
+  "eps_decay": {
+   "runs": [
+    {
+     "key": "A_main",
+     "final_lines_mean": 165.96,
+     "final_lines_std": 55.9041,
+     "n_seeds": 5
+    },
+    {
+     "key": "A_fast_decay",
+     "final_lines_mean": 53.32,
+     "final_lines_std": 28.6393,
+     "n_seeds": 5
+    }
+   ]
+  },
+  "bins": {
+   "runs": [
+    {
+     "key": "B_main",
+     "final_lines_mean": 0.07,
+     "final_lines_std": 0.14,
+     "n_seeds": 5
+    },
+    {
+     "key": "B_coarse_bins",
+     "final_lines_mean": 0.04,
+     "final_lines_std": 0.08,
+     "n_seeds": 5
+    },
+    {
+     "key": "B_fine_bins",
+     "final_lines_mean": 0.0,
+     "final_lines_std": 0.0,
+     "n_seeds": 5
+    }
+   ]
+  },
+  "explore_fn": {
+   "runs": [
+    {
+     "key": "B_main",
+     "final_lines_mean": 0.07,
+     "final_lines_std": 0.14,
+     "n_seeds": 5
+    },
+    {
+     "key": "B_explore_fn",
+     "final_lines_mean": 0.12,
+     "final_lines_std": 0.24,
+     "n_seeds": 5
+    }
+   ]
+  },
+  "sweep_A": {
+   "runs": [
+    {
+     "key": "A_sweep_a0.01",
+     "final_lines_mean": 7.85,
+     "final_lines_std": 0.25,
+     "n_seeds": 2
+    },
+    {
+     "key": "A_sweep_a0.1",
+     "final_lines_mean": 196.2,
+     "final_lines_std": 0.55,
+     "n_seeds": 2
+    },
+    {
+     "key": "A_sweep_g0.9",
+     "final_lines_mean": 192.775,
+     "final_lines_std": 4.025,
+     "n_seeds": 2
+    },
+    {
+     "key": "A_sweep_g0.99",
+     "final_lines_mean": 193.6,
+     "final_lines_std": 2.65,
+     "n_seeds": 2
+    }
+   ]
+  }
+ },
+ "best_method": "A_main",
+ "setup": {
+  "gamma": 0.95,
+  "alpha_A": 0.03,
+  "alpha_B": 0.1,
+  "episodes_A": 1000,
+  "episodes_B": 1000,
+  "decay_d_A": 0.9929,
+  "c_holes": 0.1,
+  "c_bump": 0.02,
+  "n_actions": 40,
+  "cpu": "AMD Ryzen 7 5800HS with Radeon Graphics"
+ }
+}

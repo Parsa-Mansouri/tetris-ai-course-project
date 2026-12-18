@@ -1,0 +1,51 @@
+name: B_main
+method: tabular_q
+episodes: 1000
+piece_cap: 500
+gamma: 0.95
+alpha: 0.1
+epsilon:
+  start: 1.0
+  min: 0.01
+  reach_frac: 0.65
+  decay: 0.9929401613666818
+exploration: epsilon_greedy
+explore_k: 1.0
+reward:
+  shaped: true
+  c_holes: 0.1
+  c_bump: 0.02
+bins:
+  holes:
+  - 1
+  - 2
+  - 3
+  bumpiness:
+  - 3
+  - 6
+  - 10
+  max_height:
+  - 5
+  - 10
+  - 15
+  lines:
+  - 1
+  - 2
+  - 3
+  - 4
+eval:
+  every: 100
+  episodes: 20
+  seed_base: 10000000
+checkpoints:
+- 0.0
+- 0.1
+- 0.2
+- 0.3
+- 0.4
+- 0.5
+- 0.6
+- 0.7
+- 0.8
+- 0.9
+- 1.0
