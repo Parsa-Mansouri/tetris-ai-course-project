@@ -1,0 +1,15 @@
+# ONE factor differs from B_main: exploration = exploration_function f(u,n)=u+k/(n+1) instead of epsilon-greedy (epsilon 0).
+# Everything else is the same as the base config (A_main or B_main).
+name: B_explore_fn
+method: tabular_q
+episodes: 300   # <-- ONE obvious place to change the training length
+piece_cap: 500
+gamma: 0.95
+alpha: 0.1
+epsilon: {start: 1.0, min: 0.01, reach_frac: 0.65}   # ignored by the agent in exploration_function mode (epsilon is 0); start 0 would crash decay_rate()
+exploration: exploration_function
+explore_k: 1.0
+reward: {shaped: true, c_holes: 0.1, c_bump: 0.02}
+bins: {holes: [1, 2, 3], bumpiness: [3, 6, 10], max_height: [5, 10, 15], lines: [1, 2, 3, 4]}
+eval: {every: 30, episodes: 20, seed_base: 10000000}
+checkpoints: [0.0, 0.1, 0.5, 1.0]

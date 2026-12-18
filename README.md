@@ -1,0 +1,465 @@
+# Tetris with Reinforcement Learning: Approximate Q-learning vs Tabular Q-learning
+
+**CMP4501 Introduction to Artificial Intelligence and Expert Systems, Fall 2026, Bahcesehir University. Group 3.**
+
+| Member | Student number |
+|---|---|
+| Parsa Mansouri | 2356010 |
+| Mahri Durdyyeva | 2354254 |
+| Kadircan Soysal | 2101945 |
+
+- Website: https://parsa-mansouri.github.io/tetris-ai-course-project/
+- Repository: https://github.com/Parsa-Mansouri/tetris-ai-course-project
+
+> **Note for the team:** Only the results table (between the `RESULTS_TABLE` markers, Section 10) is filled automatically by `scripts/make_report_assets.py`. All other `TBD` places must be filled by hand. Copy numbers from `results/summary.json` (and `website/public/data/experiments.json` for the findings). Prose parts say `TBD by the team after the runs`.
+
+**Contents:** 1 Abstract, 2 Environment, 3 MDP, 4 State representation, 5 Methods, 6 Reward design, 7 Exploration, 8 Baselines, 9 Experimental setup, 10 Results, 11 Design choices, 12 Videos, 13 Discussion, 14 Conclusion, 15 How to run, 16 References, 17 Team contributions, 18 AI use declaration.
+
+---
+
+## 1. Abstract
+
+Tetris is a hard environment for reinforcement learning (RL). The state space is huge, the pieces come in random order, and a bad placement (a hole) hurts the agent many moves later. We train an agent to play Tetris (10 x 20 board) in the `tetris-gymnasium` environment. We compare two methods from the course: **approximate Q-learning** with a linear value function (Lecture 09) and **tabular Q-learning** on binned features (Lecture 08). Both learn the value of the board *after* a placement (an afterstate). We use potential-based reward shaping, an epsilon-greedy schedule that decays with the episode number, and we compare against a random agent and a simple hand rule.
+
+Main result: the best method clears **TBD (filled by scripts/make_report_assets.py)** lines per game (mean over 5 seeds, greedy policy, 20 evaluation games per seed, piece cap 500), against **TBD (filled by scripts/make_report_assets.py)** for the random agent.
+
+---
+
+## 2. Environment and problem
+
+- Package: `tetris-gymnasium` 0.3.1, environment id `tetris_gymnasium/Tetris`, with `gymnasium` 1.4.0 (Tetris Gymnasium, see References).
+- The board has 10 columns and 20 rows. One of 7 pieces (I, O, T, S, Z, J, L) falls from the top. The goal is to place pieces so that full rows are cleared and the stack stays low. The game ends when a new piece cannot appear at the top.
+- **Actions.** We use the wrapper `GroupedActionsObservations`. One action means "put the current piece in column x with rot clockwise rotations": `action = 4 * x + rot`, so there are 40 actions. Placements that do not fit are illegal. We always use the action mask, so the agent never takes an illegal action.
+- **What the agent sees.** For each of the 40 actions, the board after that placement (full rows already removed). We turn each board into a small feature vector (Section 4).
+- **Piece order.** The pieces come from a 7-bag randomizer, so the order is random.
+- **Our own cap.** The library never truncates an episode. A good agent could play forever, so we stop an episode after **500 placed pieces** (truncation).
+
+![An example board](media/board_example.png)
+
+*Figure 1. An example board. Colours show the piece types.*
+
+---
+
+## 3. MDP formulation
+
+| Part | Definition |
+|---|---|
+| States $S$ | The environment state: the 10 x 20 board, the current piece, the queue of next pieces (and the hidden 7-bag state). |
+| Actions $A$ | 40 placements: $a = 4x + \mathrm{rot}$, with column $x \in \lbrace 0..9 \rbrace$ and rotation $\mathrm{rot} \in \lbrace 0..3 \rbrace$. In each state only the legal placements are allowed. |
+| Transition $P(s' \mid s,a)$ | The piece is dropped in column $x$ with rotation $\mathrm{rot}$, full rows are removed, and the next piece is taken from the 7-bag. The board change is deterministic. The next piece is random (7-bag), so $P$ is **stochastic**. |
+| Reward $R(s,a,s')$ | $+1$ for each placed piece, plus $10 \cdot \ell^2$ for $\ell$ cleared lines (0 lines: +1, 1: +11, 2: +41, 3: +91, 4: +161). The placement that ends the game gives $0$. |
+| Discount $\gamma$ | 0.95 (config value; the sweep in Section 11.5 checks 0.9/0.95/0.99, outcome: TBD by the team after the runs (numbers from results/summary.json)). |
+| Termination | The next piece cannot be placed at the top (game over). Terminal value is 0, so the target is just $R$. |
+| Truncation | After 500 placed pieces (our `piece_cap`). Truncation is **not** terminal: the update still bootstraps from $s'$. |
+| Opponent | None. This is a single-agent problem. |
+| Observability | See below. |
+
+**Observability, precisely.** The environment state contains the full board, the current piece and the queue, so the observation (board, current piece, queue) shows everything that matters for the current placement. Only the remaining 7-bag contents, which decide later pieces, are hidden. So the env is almost fully observable. Our *agent* sees far less. It only sees the afterstate features (Section 4): four numbers about the board after the placement, the lines cleared, and a topout flag. It does not see the exact board shape, the queue or the holder. So the agent works with a **partially observed state representation** (afterstate features only; a compressed one). Because of this, the process is not exactly Markov for the agent, and the best policy over these features can be worse than the best policy over the full state. This is a design choice that keeps learning fast on a laptop CPU.
+
+**Objective.** The agent wants a policy that maximises the expected discounted return:
+
+$$G_t = \sum_{k=0}^{\infty} \gamma^{k} r_{t+k+1}, \qquad 0 \le \gamma < 1$$
+
+Here $G_t$ is the return from time step $t$, $r_{t+k+1}$ is the reward received $k+1$ steps after $t$, $k$ is the step offset in the sum, and $\gamma$ is the discount factor (rewards far in the future count less). The 500-piece cap makes every episode finite, so the sum has at most 500 non-zero terms.
+
+**Size of the state space.** The full environment state has about $2^{200}$ possible board fillings (20 x 10 cells, each empty or full), times 7 possible current pieces, times the possible queue contents. This is far too big for a table. The agent's view is much smaller: 7 real-valued features for Method A, and 321 table keys for Method B (Section 4).
+
+---
+
+## 4. State representation
+
+For each of the 40 actions we compute a raw feature row (from `tetris_rl/env.py`):
+
+| Feature | Meaning | Raw range | Normalisation constant |
+|---|---|---|---|
+| `agg_height` | sum of the 10 column heights | 0..200 | 200 |
+| `max_height` | highest column | 0..20 | 20 |
+| `holes` | empty cells with a block above them | 0..~50 | 50 |
+| `bumpiness` | $\sum_{i=1}^{9} \lvert h_i - h_{i+1} \rvert$ | 0..~100 | 100 |
+| `lines` | lines cleared by this placement | 0..4 | 4 |
+| `topout` | 1 if this placement ends the game, else 0 | 0 or 1 | none |
+| bias | constant 1 (added for Method A only) | 1 | none |
+
+**Why our own features?** For a game-over placement the library returns an all-zero board. That looks like a perfect empty board. So we compute our own features and add the `topout` flag. We do not use `FeatureVectorObservation`.
+
+### Method A input
+
+$f(s,a) = [\mathrm{aggh}/200,\ \mathrm{maxh}/20,\ \text{holes}/50,\ \text{bumpiness}/100,\ \text{lines}/4,\ \text{topout},\ 1]$ (7 numbers, `normalize` in `tetris_rl/features.py`).
+
+Here aggh = agg_height and maxh = max_height.
+
+### Method B input: the binning function $\phi$
+
+Method B turns the raw features into one table index. Each feature is binned with `np.digitize(value, edges)`. The bin of value $v$ is the number of edges that are $\le v$.
+
+| Feature | Edges (B_main) | Bins | Bin ranges |
+|---|---|---|---|
+| holes | [1, 2, 3] | 4 | 0, 1, 2, 3+ |
+| bumpiness | [3, 6, 10] | 4 | 0-2, 3-5, 6-9, 10+ |
+| max_height | [5, 10, 15] | 4 | 0-4, 5-9, 10-14, 15+ |
+| lines | [1, 2, 3, 4] | 5 | 0, 1, 2, 3, 4 |
+
+The bins are combined as a mixed-radix number, so there are $4 \cdot 4 \cdot 4 \cdot 5 = 320$ normal keys. **Topout key:** every placement with `topout = 1` maps to one extra reserved key (the last index, 320). So the table has **321 keys**. Without this key, a game-over placement would share a key with a normal placement and the agent could not learn to avoid it.
+
+Variants used in the bin experiment (only the `max_height` edges change, everything else is equal to B_main):
+
+| Config | `max_height` edges | Bins | Keys (incl. topout) |
+|---|---|---|---|
+| B_coarse_bins | [10] | 2 | 161 |
+| B_main | [5, 10, 15] | 4 | 321 |
+| B_fine_bins | [3, 6, 9, 12, 15, 18] | 7 | 561 |
+
+---
+
+## 5. Methods
+
+Both methods learn from **afterstates**. After the agent picks a placement $a$ in state $s$, the board is fully known. The only random part is the next piece. So we score each placement by the features $f(s,a)$ of the board it creates. Notation follows the lectures: $s$ state, $a$ action, $s'$ next state, $R(s,a,s')$ reward, $\gamma \in [0,1)$ discount, $\alpha \in (0,1]$ learning rate.
+
+### Method A: approximate Q-learning (linear), Lecture 09
+
+Value function (Lecture 09, slide 19), with $n=7$ features:
+
+$$Q_w(s,a) = \sum_{i=1}^{n} w_i f_i(s,a)$$
+
+Here $w_i$ is the weight of feature $f_i$ (all start at 0). Update (Lecture 09, slide 20):
+
+$$\text{difference} = \Big[ R(s,a,s') + \gamma \max_{a' \in A(s')} Q_w(s',a') \Big] - Q_w(s,a)$$
+
+$$w_i \leftarrow w_i + \alpha \cdot \text{difference} \cdot f_i(s,a)$$
+
+$A(s')$ is the set of **legal** actions in $s'$. If $s'$ is terminal the bracket is just $R(s,a,s')$.
+
+```
+initialise w = 0
+for each training episode k:
+    s = env.reset()
+    repeat until terminated or truncated:
+        choose a: epsilon-greedy over legal actions with Q_w(s,a) = w . f(s,a)
+        take a, observe R, s'
+        if shaping on: R <- R + gamma*Phi(s') - Phi(s)   (Phi(terminal)=0, Section 6)
+        if terminal: target = R
+        else:        target = R + gamma * max over LEGAL a' of Q_w(s',a')
+        difference = target - Q_w(s,a)
+        w_i <- w_i + alpha * difference * f_i(s,a)   for all i
+        s = s'
+    decay epsilon
+```
+
+### Method B: tabular Q-learning on binned features, Lecture 08
+
+The table stores one number per key $\phi(f(s,a))$ (a Q-table over afterstate keys), and a visit count $N$ per key. Update (Lecture 08, slide 39):
+
+$$\text{sample} = R(s,a,s') + \gamma \max_{a' \in A(s')} Q\big[\phi(f(s',a'))\big]$$
+
+$$Q\big[\phi(f(s,a))\big] \leftarrow (1-\alpha) Q\big[\phi(f(s,a))\big] + \alpha \cdot \text{sample}$$
+
+If $s'$ is terminal, $\text{sample} = R(s,a,s')$. All entries start at 0.
+
+```
+initialise Q[key] = 0, N[key] = 0 for all keys
+for each training episode k:
+    s = env.reset()
+    repeat until terminated or truncated:
+        choose a: epsilon-greedy over legal actions with value Q[phi(f(s,a))]
+        take a, observe R, s'
+        if shaping on: R <- R + gamma*Phi(s') - Phi(s)   (Phi(terminal)=0, Section 6)
+        key = phi(f(s,a))
+        if terminal: sample = R
+        else:        sample = R + gamma * max over LEGAL a' of Q[phi(f(s',a'))]
+        Q[key] <- (1 - alpha) * Q[key] + alpha * sample ;  N[key] += 1
+        s = s'
+    decay epsilon
+```
+
+Optional mode (experiment `explore_fn`, Lecture 09 slide 8): the agent acts greedily on $f(u,n) = u + k/(n+1)$ where $u = Q[\text{key}]$, $n = N[\text{key}]$, and $k$ is a constant (`explore_k`). The same $f$ is used inside the max of the target. In this mode $\varepsilon = 0$. (We use $n+1$ so that $n=0$ does not divide by zero.)
+
+### How the methods differ
+
+- **Method A** shares its 7 weights across all boards. A weight learned from one board is used on every other board. So it **generalises** to boards it has never seen (Lecture 09, slide 13, "Generalizing across states"). The price: it can only represent a linear value, so it cannot capture feature interactions.
+- **Method B** has one separate number per key. It can represent any shape of value over its few bins, but a key that was never visited has no information, and it cannot share knowledge between neighbouring keys. The bins also throw away detail.
+
+We do not claim in advance which one is better. The results are in Section 10.
+
+### Worked example (also used in `tests/test_updates.py` and `docs/EXPLAIN.md`)
+
+Method A: $w = [-0.5, -1.0, -2.0, -0.5, 2.0, -3.0, 1.0]$ and $f(s,a) = [0.30, 0.25, 0.04, 0.10, 0.25, 0, 1]$, so $Q(s,a) = 0.97$. Two legal next actions give $Q = 0.45$ and $Q = 0.50$ (an illegal third action with $Q = 3.0$ is ignored). With $R=1$, $\gamma = 0.95$, $\alpha = 0.01$: target $= 1 + 0.95 \cdot 0.50 = 1.475$, difference $= 0.505$, and for example $w_{bias} \to 1.00505$, $w_{lines} \to 2.0012625$. Tabular: $Q[\text{key}]=2.0$, $R=11$, best next value $5.0$, $\alpha=0.1$ gives $0.9 \cdot 2.0 + 0.1 \cdot 15.75 = 3.375$. Terminal cases: Method A uses target $= R = 1$. Tabular with $R=0$ gives $0.9 \cdot 2.0 + 0.1 \cdot 0 = 1.8$.
+
+---
+
+## 6. Reward and penalty design
+
+**Environment reward $R$** (real values from the installed code, see `docs/API_NOTES.md`): $+1$ for every placed piece (staying alive), $+10 \ell^2$ for $\ell$ cleared lines, and $0$ for the placement that ends the game. The game-over penalty is therefore *implicit*: the agent loses all future +1 rewards. We report lines cleared (unshaped) as the main metric, so shaped and unshaped runs can be compared.
+
+**Shaped reward** $R' = R + F$ with potential-based shaping (Ng, Harada & Russell, 1999):
+
+$$F(s,a,s') = \gamma \Phi(s') - \Phi(s), \qquad \Phi(s) = -c_h \cdot \text{holes}(s) - c_b \cdot \text{bumpiness}(s)$$
+
+Symbols: $\Phi(s)$ is the potential of board $s$ (higher is better), $c_h = 0.1$ weights holes, $c_b = 0.02$ weights bumpiness. For a terminal $s'$ we set $\Phi(s') = 0$.
+
+Example: $s$ has 4 holes and bumpiness 10, so $\Phi(s) = -0.4 - 0.2 = -0.6$. $s'$ has 5 holes and bumpiness 8, so $\Phi(s') = -0.5 - 0.16 = -0.66$. Then $F = 0.95 \cdot (-0.66) - (-0.6) = -0.027$. If $s'$ is terminal, $F = 0.95 \cdot 0 + 0.6 = +0.6$.
+
+**Why potential-based?** A shaping term of the form $\gamma\Phi(s') - \Phi(s)$ adds up (telescopes) over an episode. The discounted sum of the shaping terms is:
+
+$$\sum_{t=0}^{T-1} \gamma^{t} F_t = \gamma^{T} \Phi(s_T) - \Phi(s_0)$$
+
+Here $T$ is the last step and $s_T$ the last state. We set $\Phi(\text{terminal}) = 0$, so for an episode that ends by game over the sum is $-\Phi(s_0)$. The start state $s_0$ does not depend on the policy, so this is the **same for every policy**. At the 500-piece cap the end term is $\gamma^{500} \approx 7 \cdot 10^{-12}$ times $\Phi(s_T)$, which is negligible. Also, inside one state $s$ the term $\Phi(s)$ is the same for all actions we compare, so the argmax over actions does not change. So the **optimal policy stays the same** (Ng et al., 1999). We give the agent a denser hint ("holes and bumps are bad") without changing what is optimal. A hand-made bonus that is not potential-based could make the agent chase the bonus instead of clearing lines.
+
+---
+
+## 7. Exploration
+
+We use epsilon-greedy (Lecture 09, slide 5): with probability $\varepsilon$ pick a uniformly random legal action, otherwise pick the legal action with the highest $Q$ (ties broken randomly). $\varepsilon$ decays with the episode number $k$:
+
+$$\varepsilon_k = \max\big(\varepsilon_{\min},\ \varepsilon_0 \cdot d^{k}\big), \qquad d = \Big(\frac{\varepsilon_{\min}}{\varepsilon_0}\Big)^{\frac{1}{\rho \cdot N_{ep}}}, \quad d \in (0,1)$$
+
+Symbols: $k$ is the episode index, $\varepsilon_0 = 1.0$ the start value, $d \in (0,1)$ the decay factor per episode, $\varepsilon_{\min} = 0.01$ the final value, $N_{ep}$ the number of training episodes, $\rho$ = reach_frac, the fraction of training after which $\varepsilon$ reaches $\varepsilon_{\min}$.
+
+Main runs use reach_frac = 0.65. Example: 300 episodes gives $0.65 \cdot 300 = 195$ episodes, so $d = 0.01^{1/195} \approx 0.97666$ (computed with Python). The experiment `eps_decay` compares reach_frac 0.65 (slow) with 0.2 (fast).
+
+![Epsilon vs episode](media/epsilon.png)
+
+*Figure 2. Epsilon against episode for the two decay speeds (generated by `scripts/make_report_assets.py`).*
+
+---
+
+## 8. Baselines
+
+1. **Random agent:** picks a uniformly random legal action.
+2. **Hand rule (heuristic):** picks the legal placement with the fewest holes. Ties go to the lowest aggregate height, then the lowest action id. A game-over placement is chosen only if all legal placements end the game. This agent does not learn. It is a reference point.
+
+---
+
+## 9. Experimental setup
+
+Values are read from `configs/*.yaml`. Numbers marked TBD must be copied by hand from the pilot run (`results/budget.md`) and `results/summary.json`.
+
+| Setting | Method A (A_main) | Method B (B_main) |
+|---|---|---|
+| Learner | linear approximate Q-learning | tabular Q-learning, 321 keys |
+| Learning rate $\alpha$ | 0.01 | 0.1 |
+| Discount $\gamma$ | 0.95 | 0.95 |
+| Training episodes | TBD (filled by scripts/make_report_assets.py) | TBD (filled by scripts/make_report_assets.py) |
+| $\varepsilon_0$, $\varepsilon_{\min}$, reach_frac | 1.0, 0.01, 0.65 | 1.0, 0.01, 0.65 |
+| Decay $d$ | TBD (filled by scripts/make_report_assets.py) | TBD (filled by scripts/make_report_assets.py) |
+| Piece cap | 500 | 500 |
+| Shaping $c_h$, $c_b$ | 0.1, 0.02 | 0.1, 0.02 |
+| Exploration | epsilon-greedy | epsilon-greedy (`explore_k = 1.0` for B_explore_fn only) |
+| Random seeds | 5 (seeds 1-5) | 5 (seeds 1-5) |
+| Evaluation | 20 greedy games, every 30 episodes | 20 greedy games, every 30 episodes |
+
+**How hyperparameters were chosen.** We ran a small sweep over $\alpha$ and $\gamma$ for Method A (`A_sweep_*`, figure `media/exp_sweep_A.png`) with sweep seeds **101 and 102 only**. These seeds are never used for the reported results. The $c_h$, $c_b$ and bin edges are fixed by hand (simple, small values) and are not tuned on the test seeds. Sweep values for Method A: $\alpha \in \lbrace 0.003, 0.01, 0.03 \rbrace$ and $\gamma \in \lbrace 0.9, 0.95, 0.99 \rbrace$ (one factor at a time around $\alpha=0.01$, $\gamma=0.95$). The tabular $\alpha = 0.1$ is the config default (not swept). If the sweep changes the final choice, these values are updated.
+
+**Evaluation protocol.**
+- Greedy policy ($\varepsilon = 0$, no learning) for **20 fixed evaluation games**. Evaluation game $i$ ($i = 0, \dots, 19$) uses env seed `10000000 + i + 1`, the same for every method.
+- An evaluation is done at episode 0, every **30 training episodes**, and at the end.
+- Training episode $k$ of run seed $s$ uses env seed $s \cdot 100000 + k + 1$.
+- **5 seeds (1 to 5)** for every method and baseline. The tables show mean $\pm$ std **over seeds** (std of the 5 per-seed means).
+
+**Metrics.**
+- *Lines cleared* per game (unshaped), the main metric.
+- *Pieces placed* per game (max 500).
+- *Episodes to threshold:* the first evaluation whose mean lines is at least 50% of that seed's final mean lines.
+- *Training time* in minutes (CPU: TBD (filled by scripts/make_report_assets.py)).
+- Learning curves use a moving average of window 20 episodes, mean over seeds with a $\pm 1$ std band.
+
+---
+
+## 10. Results
+
+All numbers: greedy policy, mean $\pm$ std over 5 seeds (each seed = mean of 20 evaluation games).
+
+<!-- RESULTS_TABLE_START -->
+TBD (filled by scripts/make_report_assets.py)
+<!-- RESULTS_TABLE_END -->
+
+![Learning curves](media/curves_main.png)
+
+*Figure 3. Learning curves (lines cleared, moving average of 20 episodes, mean over 5 seeds, shaded ±1 std).*
+
+What the curves show: TBD by the team after the runs (numbers from results/summary.json).
+
+---
+
+## 11. Analysis of design choices
+
+One factor changes at a time. Each run uses 5 seeds. Findings: TBD by the team after the runs (numbers from results/summary.json).
+
+### 11.1 Reward shaping (A_main vs A_default_reward)
+Factor: `reward.shaped` true or false.
+
+![Reward shaping](media/exp_reward_shaping.png)
+
+Result and explanation: TBD by the team after the runs (numbers from results/summary.json).
+
+### 11.2 Epsilon decay speed (A_main vs A_fast_decay)
+Factor: reach_frac 0.65 or 0.2.
+
+![Epsilon decay](media/exp_eps_decay.png)
+
+Result and explanation: TBD by the team after the runs (numbers from results/summary.json).
+
+### 11.3 Number of bins (B_coarse_bins vs B_main vs B_fine_bins)
+Factor: `max_height` bin edges ([10], [5,10,15], [3,6,9,12,15,18]).
+
+![Bins](media/exp_bins.png)
+
+Result and explanation: TBD by the team after the runs (numbers from results/summary.json).
+
+### 11.4 Exploration function (B_main vs B_explore_fn)
+Factor: epsilon-greedy or $f(u,n) = u + k/(n+1)$.
+
+![Exploration function](media/exp_explore_fn.png)
+
+Result and explanation: TBD by the team after the runs (numbers from results/summary.json).
+
+### 11.5 Hyperparameter sweep for Method A
+Factor: $\alpha$ and $\gamma$ (sweep seeds 101, 102 only).
+
+![Sweep A](media/exp_sweep_A.png)
+
+Result and explanation: TBD by the team after the runs (numbers from results/summary.json).
+
+---
+
+## 12. Videos
+
+Clips of the best method at different stages of training (greedy policy). GitHub plays a video inline only if it is dragged into the editor on github.com. If the player is missing, use the fallback link.
+
+**Early (10% of training)**
+
+<!-- DRAG media/clip_early.mp4 INTO THE GITHUB EDITOR HERE -->
+Fallback: [clip_early.mp4](media/clip_early.mp4). The best method after 10% of training.
+
+**Middle (50% of training)**
+
+<!-- DRAG media/clip_middle.mp4 INTO THE GITHUB EDITOR HERE -->
+Fallback: [clip_middle.mp4](media/clip_middle.mp4). The best method after 50% of training.
+
+**Final (100% of training)**
+
+<!-- DRAG media/clip_final.mp4 INTO THE GITHUB EDITOR HERE -->
+Fallback: [clip_final.mp4](media/clip_final.mp4). The best method at the end of training.
+
+**Other method, final**
+
+<!-- DRAG media/clip_other_final.mp4 INTO THE GITHUB EDITOR HERE -->
+Fallback: [clip_other_final.mp4](media/clip_other_final.mp4). The other method at the end of training, for comparison.
+
+**Failure case**
+
+<!-- DRAG media/clip_failure.mp4 INTO THE GITHUB EDITOR HERE -->
+Fallback: [clip_failure.mp4](media/clip_failure.mp4). The final best agent in its shortest evaluation game. Why it failed: TBD by the team after the runs (numbers from results/summary.json).
+
+---
+
+## 13. Discussion
+
+- **Why one method did better:** TBD by the team after the runs (numbers from results/summary.json). Link the answer to generalisation (Lecture 09, slide 13): a linear function shares weights across boards, a table does not.
+- **Failure cases:** TBD by the team after the runs (numbers from results/summary.json), see the failure clip in Section 12.
+- **Limitations (general):**
+  - The agent sees only a few board features, so it cannot tell two different boards with the same features apart (partial state representation).
+  - Method A is linear, so it cannot model feature interactions. Method B loses detail in the bins.
+  - We use grouped placements, so the agent does not learn to slide or rotate a piece in the air, and it does not use the hold slot or the queue.
+  - Piece cap 500 means we measure play up to 500 pieces only.
+  - 5 seeds give a rough estimate of the spread. A small CPU budget limits the number of episodes.
+- **What we would try next:** richer features (for example column heights, wells), a small neural network (DQN), using the next piece in the state, and tuning $c_h$ and $c_b$.
+
+---
+
+## 14. Conclusion
+
+TBD by the team after the runs (numbers from results/summary.json): one paragraph with the final numbers (best method, mean lines $\pm$ std over 5 seeds, random baseline, main design-choice findings).
+
+---
+
+## 15. How to run
+
+**Install** (Python 3.10+, CPU only):
+
+```bash
+python -m venv .venv
+# Windows:  .venv\Scripts\activate        Linux/macOS:  source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+**Train one run** (results go to `results/<name>/seed<s>/`):
+
+```bash
+python -m tetris_rl.train --config configs/A_main.yaml --seed 1 [--episodes N] [--out results]
+```
+
+**Evaluate a baseline** (writes `final_eval.csv`, `config.yaml`, `timing.json`):
+
+```bash
+python -m tetris_rl.evaluate --config configs/random.yaml --seed 1 [--out results]
+```
+
+**Evaluate a saved checkpoint** (prints mean/std lines and pieces):
+
+```bash
+python -m tetris_rl.evaluate --checkpoint results/A_main/seed1/ckpt_100.json --config configs/A_main.yaml [--episodes 20]
+```
+
+**Run all experiments** (reads `configs/runs.yaml`, skips finished runs):
+
+```bash
+python scripts/run_all.py [--workers 12] [--only A_main,B_main] [--episodes-scale 0.1] [--out results]
+```
+
+**Everything in one command** (runs all, then makes the tables and plots, then records the videos):
+
+```bash
+bash scripts/run_all.sh
+```
+
+**Make the report assets** (summary, plots, and fills the tables in this README):
+
+```bash
+python scripts/make_report_assets.py [--results results] [--media media] [--web website/public/data] [--readme README.md]
+```
+
+**Record the videos and replay files:**
+
+```bash
+python -m tetris_rl.record [--results results] [--summary results/summary.json] [--media media] [--web website/public/data]
+```
+
+**Build the website** (in the `website/` folder; see `website/README` if present):
+
+```bash
+cd website
+npm install
+npm run build
+```
+
+---
+
+## 16. References
+
+- Sutton, R. S. and Barto, A. G. (2018). *Reinforcement Learning: An Introduction*, 2nd edition. MIT Press.
+- Watkins, C. J. C. H. and Dayan, P. (1992). Q-learning. *Machine Learning*, 8, 279-292.
+- Ng, A. Y., Harada, D. and Russell, S. (1999). Policy invariance under reward transformations: theory and application to reward shaping. *ICML*.
+- Tetris Gymnasium (Maximilian Weichart and contributors). https://github.com/Max-We/Tetris-Gymnasium , docs: https://max-we.github.io/Tetris-Gymnasium/
+- CMP4501 lecture slides: Lecture 08 (Q-learning, slide 39) and Lecture 09 (epsilon-greedy slide 5, generalisation slide 13, exploration functions slide 8, approximate Q-learning slides 19-20).
+
+---
+
+## 17. Team contributions
+
+| Member | Student number | Contribution |
+|---|---|---|
+| Parsa Mansouri | 2356010 | TBD by the team |
+| Mahri Durdyyeva | 2354254 | TBD by the team |
+| Kadircan Soysal | 2101945 | TBD by the team |
+
+---
+
+## 18. AI use declaration
+
+| Item | Entry |
+|---|---|
+| AI tool(s) used | Claude Code (Anthropic) |
+| Purpose of use | Writing code, the experiments pipeline, and drafts of the report and the website, under the team's direction. |
+| Review and responsibility | We declare that we have reviewed the content generated by artificial intelligence, made the necessary revisions, and are responsible for the accuracy and academic integrity of the submitted work. |
+| Students' full names | Parsa Mansouri, Mahri Durdyyeva, Kadircan Soysal |
+| Date and signatures | TBD by the team |

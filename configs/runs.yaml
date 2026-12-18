@@ -1,0 +1,16 @@
+# Run manifest. Each item: name (results folder), config (file), seeds.
+# Main + experiment runs use seeds 1-5. Sweep runs use seeds 101, 102 (never the test seeds).
+# Training length is set in each configs/<name>.yaml ("episodes").
+- {name: A_main,          config: configs/A_main.yaml,          seeds: [1, 2, 3, 4, 5]}
+- {name: B_main,          config: configs/B_main.yaml,          seeds: [1, 2, 3, 4, 5]}
+- {name: random,          config: configs/random.yaml,          seeds: [1, 2, 3, 4, 5]}
+- {name: heuristic,       config: configs/heuristic.yaml,       seeds: [1, 2, 3, 4, 5]}
+- {name: A_default_reward, config: configs/A_default_reward.yaml, seeds: [1, 2, 3, 4, 5]}
+- {name: A_fast_decay,    config: configs/A_fast_decay.yaml,    seeds: [1, 2, 3, 4, 5]}
+- {name: B_coarse_bins,   config: configs/B_coarse_bins.yaml,   seeds: [1, 2, 3, 4, 5]}
+- {name: B_fine_bins,     config: configs/B_fine_bins.yaml,     seeds: [1, 2, 3, 4, 5]}
+- {name: B_explore_fn,    config: configs/B_explore_fn.yaml,    seeds: [1, 2, 3, 4, 5]}
+- {name: A_sweep_a0.003,  config: configs/A_sweep_a0.003.yaml,  seeds: [101, 102]}
+- {name: A_sweep_a0.03,   config: configs/A_sweep_a0.03.yaml,   seeds: [101, 102]}
+- {name: A_sweep_g0.9,    config: configs/A_sweep_g0.9.yaml,    seeds: [101, 102]}
+- {name: A_sweep_g0.99,   config: configs/A_sweep_g0.99.yaml,   seeds: [101, 102]}
