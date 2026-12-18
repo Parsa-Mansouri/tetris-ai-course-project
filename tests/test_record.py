@@ -59,3 +59,50 @@ def test_video_duration(tmp_path):
         d = write_video(tmp_path / f"v{n}.mp4", [fr] * n, "t")
         assert 10 <= d <= 20, (n, d)
         assert (tmp_path / f"v{n}.mp4").stat().st_size < 10e6
+
+
+def test_timelapse(tmp_path):
+    """Tiny fake run: 5 checkpoints of (untrained) agents, short games."""
+    import json
+
+    import pytest
+    pytest.importorskip("imageio")
+    import imageio.v2 as imageio
+    from tetris_rl.agents import make_agent
+    from tetris_rl.record import make_timelapse
+
+    cfg = {"name": "T", "method": "approx_q", "episodes": 100, "piece_cap": 30, "gamma": 0.95,
+           "alpha": 0.01, "epsilon": {"start": 1.0, "min": 0.01, "reach_frac": 0.65},
+           "exploration": "epsilon_greedy", "explore_k": 1.0,
+           "reward": {"shaped": True, "c_holes": 0.1, "c_bump": 0.02},
+           "bins": {"holes": [1, 2, 3], "bumpiness": [3, 6, 10], "max_height": [5, 10, 15], "lines": [1, 2, 3, 4]},
+           "eval": {"every": 30, "episodes": 2, "seed_base": 1000}}
+    import yaml
+    rdir = tmp_path / "results" / "T" / "seed1"
+    rdir.mkdir(parents=True)
+    (rdir / "config.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    for pct in (0, 25, 50, 75, 100):
+        make_agent(cfg, pct).save(str(rdir / f"ckpt_{pct:03d}.json"))
+    media, web = tmp_path / "media", tmp_path / "web"
+    entry = make_timelapse(tmp_path / "results", "T", 1, "T", media, web)
+    mp4 = media / "clip_timelapse.mp4"
+    assert mp4.exists() and mp4.stat().st_size < 10e6
+    r = imageio.get_reader(str(mp4))
+    dur = r.count_frames() / r.get_meta_data()["fps"]
+    r.close()
+    assert 15 <= dur <= 20, dur
+    data = json.loads((web / "replays" / "timelapse.json").read_text(encoding="utf-8"))
+    assert set(data) == {"method", "seed", "episode_seed", "stages"} and len(data["stages"]) == 5
+    st = data["stages"][1]
+    assert st["pct"] == 25 and st["episode"] == 25
+    assert {"total_lines", "total_pieces", "frames"} <= set(st) and 2 <= len(st["frames"]) <= 40
+    fr = st["frames"][0]
+    assert len(fr["board"]) == 20 and len(fr["board"][0]) == 10 and {"lines", "piece"} <= set(fr)
+    assert entry == {"label": "timelapse", "title": "Time-lapse of learning (0% to 100%)",
+                     "method": "T", "file": "timelapse.json"}
+
+
+def test_timelapse_skipped_with_few_checkpoints(tmp_path):
+    from tetris_rl.record import make_timelapse
+    (tmp_path / "R" / "seed1").mkdir(parents=True)
+    assert make_timelapse(tmp_path, "R", 1, "R", tmp_path / "m", None) is None

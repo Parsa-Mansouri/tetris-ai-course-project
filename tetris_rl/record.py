@@ -50,8 +50,19 @@ def _font(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
+def draw_progress(d: ImageDraw.ImageDraw, right: int, y: int, current: int, total: int) -> None:
+    """Small strip of `total` ticks ending at x=`right` (minus margin); ticks up to `current` are lit, `current` is bright."""
+    tick, gap = 8, 3
+    x = right - 8 - total * (tick + gap) + gap
+    for i in range(total):
+        color = "#ffffff" if i == current else (PALETTE[0] if i < current else "#2a2f3e")
+        d.rectangle([x, y, x + tick - 1, y + 7], fill=_hex(color))
+        x += tick + gap
+
+
 def render_frame(board: np.ndarray, lines: int, pieces: int, label: str = "",
-                 cell: int = CELL, header: int = HEADER) -> np.ndarray:
+                 cell: int = CELL, header: int = HEADER,
+                 progress: tuple[int, int] | None = None) -> np.ndarray:
     """Draw one board. board: (20, 10) ints, 0 = empty, 1..7 = piece colour index.
 
     Returns an RGB uint8 array (height, width, 3). Width and height are even (h264).
@@ -66,6 +77,8 @@ def render_frame(board: np.ndarray, lines: int, pieces: int, label: str = "",
         f = _font(max(10, header // 3))
         d.text((8, 4), label, fill=_hex(TEXT), font=f)
         d.text((8, header // 2 + 1), f"lines {lines}  pieces {pieces}", fill=_hex(TEXT), font=f)
+        if progress is not None:  # time-lapse: where are we in training?
+            draw_progress(d, w, header - 14, *progress)
     # subtle grid
     for r in range(ROWS + 1):
         d.line([0, header + r * cell, COLS * cell, header + r * cell], fill=_hex(GRID))
@@ -176,6 +189,86 @@ def write_video(path: Path, frames: list[dict], label: str) -> float:
     return (n * repeat + fps) / fps
 
 
+# ---------------------------------------------------------------- time-lapse
+def render_title_card(pct: int, episode: int, stage: int, n_stages: int) -> np.ndarray:
+    """Full-size card shown before each stage: 'Training 30%' / 'episode 450' + progress strip."""
+    w, h = COLS * CELL, ROWS * CELL + HEADER
+    img = Image.new("RGB", (w, h), _hex(BG))
+    d = ImageDraw.Draw(img)
+    big, small = _font(44), _font(24)
+    d.text((w // 2, h // 2 - 30), f"Training {pct}%", fill=_hex(TEXT), font=big, anchor="mm")
+    d.text((w // 2, h // 2 + 25), f"episode {episode}", fill=_hex(PALETTE[0]), font=small, anchor="mm")
+    draw_progress(d, (w + n_stages * 11) // 2 + 8, h // 2 + 80, stage, n_stages)  # centred
+    return np.asarray(img)
+
+
+def list_checkpoints(rdir: Path) -> list[tuple[int, Path]]:
+    """All ckpt_XXX.json files of a run as (percent, path), ascending."""
+    found = [(int(f.stem[5:]), f) for f in rdir.glob("ckpt_*.json") if f.stem[5:].isdigit()]
+    return sorted(found)
+
+
+def subsample(items: list, k: int) -> list:
+    """k items spread evenly over the list, always including first and last (repeats if k > len)."""
+    idx = np.linspace(0, len(items) - 1, k).round().astype(int)
+    return [items[i] for i in idx]
+
+
+def make_timelapse(results: Path, run: str, seed: int, label: str, media: Path,
+                   web: Path | None) -> dict[str, Any] | None:
+    """One greedy game per checkpoint (same game seed) -> clip_timelapse.mp4 + timelapse.json.
+
+    Returns the replays/index.json entry, or None if fewer than 3 checkpoints exist.
+    """
+    import imageio.v2 as imageio
+
+    rdir = results / run / f"seed{seed}"
+    ckpts = list_checkpoints(rdir)
+    if len(ckpts) < 3:
+        print(f"timelapse: skipped, only {len(ckpts)} checkpoint(s) in {rdir} (need >= 3)")
+        return None
+    cfg = yaml.safe_load((rdir / "config.yaml").read_text(encoding="utf-8"))
+    game_seed = int(cfg["eval"]["seed_base"]) + 1          # same seed as the other clips
+    n_ep = int(cfg["episodes"])
+    n = len(ckpts)
+    # time budget: ~18 s in total; a stage = title card (0.5 s) + its game (rest)
+    fps = 15
+    title_n = round(0.5 * fps)
+    game_n = max(2, round((18.0 / n - 0.5) * fps))          # 11 stages -> 17 frames (~1.1 s)
+    out = media / "clip_timelapse.mp4"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    stages: list[dict[str, Any]] = []
+    print(f"timelapse: {run} seed{seed} game_seed={game_seed}, {n} stages")
+    with imageio.get_writer(str(out), fps=fps, codec="libx264", pixelformat="yuv420p",
+                            macro_block_size=2, ffmpeg_log_level="error") as w:
+        for i, (pct, path) in enumerate(ckpts):
+            episode = int(round(pct / 100 * n_ep))
+            g = play_game(cfg, path, seed, game_seed)
+            card = render_title_card(pct, episode, i, n)
+            for _ in range(title_n):
+                w.append_data(card)
+            head = f"{label} - {pct}% (ep {episode})"
+            for fr in subsample(g["frames"], game_n):
+                w.append_data(render_frame(fr["board"], fr["lines"], fr["piece"], head,
+                                           progress=(i, n)))
+            stages.append({"pct": pct, "episode": episode, "total_lines": g["lines"],
+                           "total_pieces": g["pieces"],
+                           "frames": [{"board": f["board"].tolist(), "lines": f["lines"], "piece": f["piece"]}
+                                      for f in subsample(g["frames"], min(40, len(g["frames"])))]})
+            print(f"  stage {pct:3d}%  episode {episode:5d}  lines {g['lines']:4d}  pieces {g['pieces']:4d}")
+    dur = n * (title_n + game_n) / fps
+    print(f"timelapse: {out} {out.stat().st_size / 1e6:.2f} MB {dur:.1f}s")
+    if web is None:
+        return None
+    data = {"method": run, "seed": seed, "episode_seed": game_seed, "stages": stages}
+    (web / "replays").mkdir(parents=True, exist_ok=True)
+    jp = web / "replays" / "timelapse.json"
+    jp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    print(f"timelapse: {jp} {jp.stat().st_size / 1e3:.0f} kB")
+    return {"label": "timelapse", "title": "Time-lapse of learning (0% to 100%)",
+            "method": run, "file": "timelapse.json"}
+
+
 # ---------------------------------------------------------------- results helpers
 def read_final_eval(path: Path) -> list[tuple[int, int, int]]:
     with open(path, newline="") as f:
@@ -257,6 +350,9 @@ def main() -> None:
         print(f"{label:12s} {run} seed{seed} game_seed={game_seed} lines={g['lines']} pieces={g['pieces']} "
               f"| {mp4} {mb:.2f} MB {dur:.1f}s | {rp} {rp.stat().st_size / 1e3:.0f} kB "
               f"({time.time() - t0:.1f}s){warn}")
+    entry = make_timelapse(results, best, seeds[best], labels.get(best, best), media, web)
+    if entry is not None:
+        index.append(entry)
     (web / "replays" / "index.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
 
     # board example: a mid-game board of the final game, preferably one that has holes

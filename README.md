@@ -214,7 +214,7 @@ $$\varepsilon_k = \max\big(\varepsilon_{\min},\ \varepsilon_0 \cdot d^{k}\big), 
 
 Symbols: $k$ is the episode index, $\varepsilon_0 = 1.0$ the start value, $d \in (0,1)$ the decay factor per episode, $\varepsilon_{\min} = 0.01$ the final value, $N_{ep}$ the number of training episodes, $\rho$ = reach_frac, the fraction of training after which $\varepsilon$ reaches $\varepsilon_{\min}$.
 
-Main runs use reach_frac = 0.65. Example: 300 episodes gives $0.65 \cdot 300 = 195$ episodes, so $d = 0.01^{1/195} \approx 0.97666$ (computed with Python). The experiment `eps_decay` compares reach_frac 0.65 (slow) with 0.2 (fast).
+Main runs use reach_frac = 0.65 and 1000 episodes: $0.65 \cdot 1000 = 650$ episodes, so $d = 0.01^{1/650} \approx 0.99294$ (computed with Python). The fast-decay run uses reach_frac = 0.2: $d = 0.01^{1/200} \approx 0.97724$. The experiment `eps_decay` compares reach_frac 0.65 (slow) with 0.2 (fast).
 
 ![Epsilon vs episode](media/epsilon.png)
 
@@ -236,18 +236,18 @@ Values are read from `configs/*.yaml`. Numbers marked TBD must be copied by hand
 | Setting | Method A (A_main) | Method B (B_main) |
 |---|---|---|
 | Learner | linear approximate Q-learning | tabular Q-learning, 321 keys |
-| Learning rate $\alpha$ | 0.01 | 0.1 |
+| Learning rate $\alpha$ | 0.03 | 0.1 |
 | Discount $\gamma$ | 0.95 | 0.95 |
-| Training episodes | TBD (filled by scripts/make_report_assets.py) | TBD (filled by scripts/make_report_assets.py) |
+| Training episodes | 1000 | 1000 |
 | $\varepsilon_0$, $\varepsilon_{\min}$, reach_frac | 1.0, 0.01, 0.65 | 1.0, 0.01, 0.65 |
-| Decay $d$ | TBD (filled by scripts/make_report_assets.py) | TBD (filled by scripts/make_report_assets.py) |
+| Decay $d$ | $0.01^{1/650} \approx 0.99294$ | $0.01^{1/650} \approx 0.99294$ |
 | Piece cap | 500 | 500 |
 | Shaping $c_h$, $c_b$ | 0.1, 0.02 | 0.1, 0.02 |
 | Exploration | epsilon-greedy | epsilon-greedy (`explore_k = 1.0` for B_explore_fn only) |
 | Random seeds | 5 (seeds 1-5) | 5 (seeds 1-5) |
-| Evaluation | 20 greedy games, every 30 episodes | 20 greedy games, every 30 episodes |
+| Evaluation | 20 greedy games, every 100 episodes (and at episode 0) | 20 greedy games, every 100 episodes (and at episode 0) |
 
-**How hyperparameters were chosen.** We ran a small sweep over $\alpha$ and $\gamma$ for Method A (`A_sweep_*`, figure `media/exp_sweep_A.png`) with sweep seeds **101 and 102 only**. These seeds are never used for the reported results. The $c_h$, $c_b$ and bin edges are fixed by hand (simple, small values) and are not tuned on the test seeds. Sweep values for Method A: $\alpha \in \lbrace 0.003, 0.01, 0.03 \rbrace$ and $\gamma \in \lbrace 0.9, 0.95, 0.99 \rbrace$ (one factor at a time around $\alpha=0.01$, $\gamma=0.95$). The tabular $\alpha = 0.1$ is the config default (not swept). If the sweep changes the final choice, these values are updated.
+**How hyperparameters were chosen.** First, short pilot runs on seed 1 (see `results/budget.md`) showed that Method A does not learn with the brief's starting step size: with $\alpha \le 0.01$ it cleared almost no lines in 600 episodes, because the features are scaled to about $[0,1]$ and each weight step is small. With $\alpha = 0.03$ it learned. So we set $\alpha = 0.03$ and 1000 episodes. Then a small sweep checked this choice, one factor at a time around $\alpha=0.03$, $\gamma=0.95$: $\alpha \in \lbrace 0.01, 0.1 \rbrace$ and $\gamma \in \lbrace 0.9, 0.99 \rbrace$ (`A_sweep_*`, figure `media/exp_sweep_A.png`). The sweep uses seeds **101 and 102 only**. Honest note: the pilot used seed 1, which is also a reported seed, but the pilot only fixed $\alpha$ and the training length. The $c_h$, $c_b$ and bin edges were set by hand (simple, small values). The tabular $\alpha = 0.1$ is the config default; a pilot with 0.3 was not clearly better.
 
 **Evaluation protocol.**
 - Greedy policy ($\varepsilon = 0$, no learning) for **20 fixed evaluation games**. Evaluation game $i$ ($i = 0, \dots, 19$) uses env seed `10000000 + i + 1`, the same for every method.

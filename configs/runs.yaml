@@ -10,7 +10,7 @@
 - {name: B_coarse_bins,   config: configs/B_coarse_bins.yaml,   seeds: [1, 2, 3, 4, 5]}
 - {name: B_fine_bins,     config: configs/B_fine_bins.yaml,     seeds: [1, 2, 3, 4, 5]}
 - {name: B_explore_fn,    config: configs/B_explore_fn.yaml,    seeds: [1, 2, 3, 4, 5]}
-- {name: A_sweep_a0.003,  config: configs/A_sweep_a0.003.yaml,  seeds: [101, 102]}
-- {name: A_sweep_a0.03,   config: configs/A_sweep_a0.03.yaml,   seeds: [101, 102]}
+- {name: A_sweep_a0.01,   config: configs/A_sweep_a0.01.yaml,  seeds: [101, 102]}
+- {name: A_sweep_a0.1,    config: configs/A_sweep_a0.1.yaml,   seeds: [101, 102]}
 - {name: A_sweep_g0.9,    config: configs/A_sweep_g0.9.yaml,    seeds: [101, 102]}
 - {name: A_sweep_g0.99,   config: configs/A_sweep_g0.99.yaml,   seeds: [101, 102]}

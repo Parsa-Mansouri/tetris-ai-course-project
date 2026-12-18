@@ -119,10 +119,13 @@ results/<run_name>/seed<s>/
 `website/public/data/replays/index.json`: `[{"label":"early","title":"Early (10% of training)","method":"A_main","file":"early.json","lines":n,"pieces":n}]`
 `website/public/data/replays/<label>.json`: `{"label","method","seed","episode_seed","total_lines","total_pieces","frames":[{"board":[[20 rows of 10 ints]],"lines":cumulative_lines,"piece":pieces_so_far}]}`. There is one frame per placement plus the start frame. Cell values are **0 = empty, 1..7 = I, O, T, S, Z, J, L** (library id − 1).
 
+`website/public/data/replays/timelapse.json` (best method, its median seed, one greedy game per available `ckpt_XXX.json` on the same game seed): `{"method","seed","episode_seed","stages":[{"pct":30,"episode":450,"total_lines":n,"total_pieces":k,"frames":[{"board","lines","piece"}]}]}`, at most 40 frames per stage (first and last kept), episode = round(pct/100 * episodes). It has an extra `replays/index.json` entry `{"label":"timelapse","title":"Time-lapse of learning (0% to 100%)","method":"A_main","file":"timelapse.json"}` (no `lines`/`pieces` keys; skipped if fewer than 3 checkpoints exist).
+
 Replay labels: `early` (ckpt_010 of the best method), `middle` (ckpt_050), `final` (ckpt_100), `other_final` (ckpt_100 of the other method), `failure` (the final best agent's shortest game among its eval seeds).
 
 ## 7. Media
 - Videos: `media/clip_{early,middle,final,other_final,failure}.mp4`, 10–20 s and < 10 MB each.
+- `media/clip_timelapse.mp4`: 15-20 s, < 10 MB. One title card ("Training 30% / episode 450", 0.5 s) plus a ~1.1 s game per checkpoint (0%, 10%, ... 100%), same game seed, header shows lines/pieces and a progress strip of ticks. Made by `python -m tetris_rl.record`.
 - Plots (PNG + SVG): `media/curves_main.*`, `media/exp_<key>.*`, `media/epsilon.*`, `media/board_example.png`.
 - Piece palette (video, plots and website): 1 I `#3FC1D9`, 2 O `#F2C94C`, 3 T `#A66CFF`, 4 S `#4CC38A`, 5 Z `#F2555A`, 6 J `#4C7BF2`, 7 L `#F2994A`. Empty is the background.
 

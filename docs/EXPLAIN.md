@@ -48,7 +48,7 @@ For the three team members. Read this before the exam and before you explain the
 ### `tetris_rl/train.py`
 - Plays the training episodes. For each step: act (epsilon-greedy), step the env, compute shaped reward `R + F`, call `agent.update`.
 - At the end of each episode: decay epsilon.
-- Every 30 episodes (also at episode 0 and at the end): a greedy evaluation on 20 fixed seeds. The training reward is the shaped reward R + F (only when reward.shaped is true). It also saves checkpoints at 0%, 10%, 50%, 100% of training.
+- Every 100 episodes (also at episode 0 and at the end): a greedy evaluation on 20 fixed seeds. The training reward is the shaped reward R + F (only when reward.shaped is true). It also saves a checkpoint every 10% of training (0%, 10%, ..., 100%). Early = 10%, middle = 50%, final = 100%; all 11 are used for the time-lapse video.
 - Writes `results/<name>/seed<s>/` with `train.csv`, `eval.csv`, `final_eval.csv`, checkpoints, `config.yaml`, `timing.json`.
 
 ### `tetris_rl/evaluate.py`
@@ -185,7 +185,7 @@ Its 7 weights are shared by all boards. If it learns that holes are bad on one b
 F = gamma x Phi(s') - Phi(s) telescopes over an episode. The discounted sum is: sum of gamma^t F_t = gamma^T Phi(s_T) - Phi(s_0). We set Phi(terminal) = 0, so this equals -Phi(s_0), which is the same for every policy (the start state does not depend on the policy). At the 500-piece cap, gamma^500 is about 7e-12, so the end term is negligible. Also, Phi(s) is the same for all actions compared in one state s, so the argmax does not change (Ng, Harada and Russell, 1999). The best policy is the same.
 
 **5. How does your epsilon schedule work?**
-eps_k = max(eps_min, eps_0 x d^k), with eps_0 = 1, eps_min = 0.01. We choose d so that epsilon reaches eps_min after 65% of training (d = 0.01^(1/(0.65 x episodes)), for 300 episodes d = 0.9767). Early: explore a lot. Late: mostly use what was learned. We also test a fast decay (20%).
+eps_k = max(eps_min, eps_0 x d^k), with eps_0 = 1, eps_min = 0.01. We choose d so that epsilon reaches eps_min after 65% of training (d = 0.01^(1/(0.65 x episodes)), for our 1000 episodes d = 0.99294). Early: explore a lot. Late: mostly use what was learned. We also test a fast decay (20%).
 
 **6. Why 5 seeds?**
 One run can be lucky or unlucky because of random pieces and random exploration. With 5 seeds we can show a mean and a standard deviation. It is still a small number, so we say the spread is only a rough estimate.
@@ -200,4 +200,4 @@ Answer in general: it creates holes that are hard to remove, it can build a tall
 For a game-over placement the library returns an all-zero board. Features computed from it would look like a perfect empty board, so the agent would think dying is great. We compute our own features and set topout = 1 (the other features are 0). The table also has one extra key for topout. The agent can then learn that topout is very bad.
 
 **10. How did you choose the hyperparameters?**
-For Method A we ran a small sweep on alpha (0.003, 0.01, 0.03) and gamma (0.9, 0.95, 0.99), one factor at a time, using only sweep seeds 101 and 102. The reported runs use seeds 1 to 5, so we never tuned on the test seeds. The shaping constants (0.1, 0.02) and the bin edges were set by hand, with simple values. Which values won: TBD by the team after the runs (numbers from results/summary.json).
+First we did short pilot runs on seed 1 (see results/budget.md). With alpha = 0.01 the linear agent learned almost nothing in 600 episodes, because our features are small numbers (0 to 1), so each step is small. With alpha = 0.03 it learned well. So we use alpha = 0.03 and 1000 episodes. Then a small sweep checked alpha (0.01, 0.1) and gamma (0.9, 0.99), one factor at a time, on sweep seeds 101 and 102 only. Honest note: the pilot used seed 1, but it only chose alpha and the number of episodes. The shaping constants (0.1, 0.02) and the bin edges were set by hand. Which sweep values won: TBD by the team after the runs (numbers from results/summary.json).
