@@ -496,9 +496,9 @@ npm run build
 
 | Member | Student number | Contribution |
 |---|---|---|
-| Parsa Mansouri | 2356010 | TBD by the team |
-| Mahri Durdyyeva | 2354254 | TBD by the team |
-| Kadircan Soysal | 2101945 | TBD by the team |
+| Parsa Mansouri | 2356010 | Led the implementation: the environment wrapper and board features, Method A (approximate Q-learning), and the training, evaluation and experiment pipeline. Maintained the GitHub repository and built the project website. |
+| Mahri Durdyyeva | 2354254 | Method B (tabular Q-learning on binned features), the reward shaping and exploration design, and the design-choice experiments (shaping, $\varepsilon$ decay, bins, exploration function). Wrote the MDP formulation and the Analysis of Design Choices sections. |
+| Kadircan Soysal | 2101945 | The baselines (random agent and hand rule), the agent videos including the long-game and failure clips, and the Introduction, Discussion and Conclusion sections. |
 
 ---
 
