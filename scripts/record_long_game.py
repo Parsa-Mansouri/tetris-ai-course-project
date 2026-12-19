@@ -35,6 +35,9 @@ def main() -> None:
     p.add_argument("--game-seed", type=int, default=10000001, help="seed of the piece order")
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--replay", action="store_true", help="also write a replay JSON for the website")
+    p.add_argument("--survival-cap", type=int, default=0,
+                   help="if > 0: also play --survival-games games with this cap (no video) and save the numbers")
+    p.add_argument("--survival-games", type=int, default=3)
     a = p.parse_args()
 
     rdir = ROOT / "results" / a.run / f"seed{a.seed}"
@@ -71,6 +74,27 @@ def main() -> None:
         jp = ROOT / "website" / "public" / "data" / "replays" / f"long_{a.pieces}.json"
         jp.write_text(json.dumps(rep, separators=(",", ":")))
         print(f"wrote {jp.relative_to(ROOT)}  {jp.stat().st_size / 1e3:.0f} kB")
+        # add (or replace) its entry in the replay index the website reads
+        ip = jp.parent / "index.json"
+        idx = [e for e in json.loads(ip.read_text()) if e["label"] != rep["label"]]
+        idx.append({"label": rep["label"], "title": f"Long game ({a.pieces} pieces)", "method": a.run,
+                    "file": jp.name, "lines": game["lines"], "pieces": game["pieces"]})
+        ip.write_text(json.dumps(idx, separators=(",", ":")))
+
+    long = {"run": a.run, "seed": a.seed, "video": {"cap": a.pieces, "game_seed": a.game_seed,
+            "lines": game["lines"], "pieces": game["pieces"], "max_lines": a.pieces * 4 // 10}}
+    if a.survival_cap > 0:
+        cfg["piece_cap"] = a.survival_cap
+        games = []
+        for k in range(a.survival_games):
+            gs = a.game_seed + k
+            g = play_game(cfg, rdir / "ckpt_100.json", a.seed, gs)
+            games.append({"game_seed": gs, "lines": g["lines"], "pieces": g["pieces"]})
+            print(f"survival cap={a.survival_cap} game_seed={gs}: lines={g['lines']} pieces={g['pieces']}")
+        long["survival"] = {"cap": a.survival_cap, "max_lines": a.survival_cap * 4 // 10, "games": games}
+    for out_json in (ROOT / "results" / "long_game.json", ROOT / "website" / "public" / "data" / "long_game.json"):
+        out_json.write_text(json.dumps(long, indent=1))
+        print(f"wrote {out_json.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

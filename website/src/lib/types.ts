@@ -122,3 +122,11 @@ export type RawTimelapse = {
   episode_seed: number;
   stages: { pct: number; episode: number; total_lines: number; total_pieces: number; frames: Frame[] }[];
 };
+
+// long_game.json: the 1000-piece video game and the 10000-piece survival test of the final agent.
+export type LongGame = {
+  run: string;
+  seed: number;
+  video: { cap: number; game_seed: number; lines: number; pieces: number; max_lines: number };
+  survival: { cap: number; max_lines: number; games: { game_seed: number; lines: number; pieces: number }[] };
+};

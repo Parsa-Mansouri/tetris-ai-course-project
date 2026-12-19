@@ -24,7 +24,7 @@ export function Epsilon({ eps0, epsMin, d, episodes, eq }: { eps0: number; epsMi
     const res = Array.from({ length: count }, () => Math.random() < e);
     setFlips((old) => [...old, ...res].slice(-20));
     setFace(res[res.length - 1]);
-    if (!reduce && coin.current) animate(coin.current, { transform: ["rotateY(0deg)", "rotateY(540deg)"] }, { duration: 0.6, ease: [0.23, 1, 0.32, 1] });
+    if (!reduce && coin.current) animate(coin.current, { transform: ["rotateY(0deg)", "rotateY(720deg)"] }, { duration: 0.7, ease: [0.23, 1, 0.32, 1] });
   };
   const nExp = flips.filter(Boolean).length;
   const pct = Math.round(e * 100);

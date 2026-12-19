@@ -9,7 +9,7 @@ import { Failure } from "@/components/sections/Failure";
 import { Team } from "@/components/sections/Team";
 import { TopBar } from "@/components/TopBar";
 import {
-  loadCurves, loadEpsilon, loadExampleBoard, loadExperiments, loadReplayIndex, loadSummary,
+  loadCurves, loadEpsilon, loadExampleBoard, loadExperiments, loadLongGame, loadReplayIndex, loadSummary,
 } from "@/lib/data";
 
 // All data is read at build time from public/data/*.json.
@@ -20,6 +20,7 @@ export default function Home() {
   const epsilon = loadEpsilon();
   const example = loadExampleBoard();
   const replays = loadReplayIndex();
+  const longGame = loadLongGame();
 
   return (
     <>
@@ -29,7 +30,7 @@ export default function Home() {
         <Problem />
         <MdpSection summary={summary} example={example} />
         <Methods summary={summary} epsilon={epsilon} />
-        <WatchSection replays={replays} summary={summary} />
+        <WatchSection replays={replays} summary={summary} longGame={longGame} />
         <Results summary={summary} curves={curves} />
         <Experiments data={experiments} />
         <Failure replays={replays} summary={summary} />

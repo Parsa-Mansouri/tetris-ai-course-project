@@ -11,7 +11,7 @@ import { usePlayer, useReplay } from "@/lib/replay";
 import type { Frame, ReplayIndexItem, Stage } from "@/lib/types";
 
 const SHORT: Record<string, string> = {
-  early: "Early", middle: "Middle", final: "Final", other_final: "Other method", timelapse: "Time-lapse", failure: "Failure",
+  early: "Early", middle: "Middle", final: "Final", other_final: "Other method", timelapse: "Time-lapse", long_1000: "Long game", failure: "Failure",
 };
 // Display scale for the little bars only (full bar = this value). Not a result.
 const CAP = { height: 90, holes: 12, bump: 30 };
@@ -74,7 +74,7 @@ function Lane({
   const info = useMemo(() => (frame ? analyze(frame.board) : null), [frame]);
   const totalLines = stage ? stage.lines : item.lines ?? 0;
   const totalPieces = stage ? stage.pieces : item.pieces ?? 0;
-  const done = frame && stage ? frame.piece : idx;
+  const done = frame ? frame.piece : idx; // frames can skip pieces (long game), so read the piece off the frame
   const capped = pieceCap !== undefined && totalPieces >= pieceCap;
   const rows = [
     { name: "Height", short: "Hgt", v: info?.agg ?? 0, cap: CAP.height, color: "var(--p-j)" },
@@ -112,7 +112,7 @@ function Lane({
             transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.5, bounce: 0.25 }}
             aria-hidden={!ended}
           >
-            <span className={c.overTitle}>{capped ? "Piece cap reached" : "Game over"}</span>
+            <span className={c.overTitle}>{capped ? `Stopped at ${totalPieces} pieces` : "Game over"}</span>
             <span className={c.overNums}>{totalLines} lines, {totalPieces} pieces</span>
           </motion.div>
         </div>
@@ -181,7 +181,7 @@ export function ReplayPlayer({
 
   const item = items.find((i) => i.label === tab) ?? items[0];
   const isLapse = item.label === "timelapse";
-  const rival = allowRace && !isLapse
+  const rival = allowRace && !isLapse && item.label !== "long_1000"
     ? items.find((i) => i.label === (item.label === "final" ? "other_final" : "final")) ?? null
     : null;
   const rightItem = race && rival ? rival : null;
@@ -331,8 +331,8 @@ export function ReplayPlayer({
           max={Math.max(0, count - 1)}
           onChange={seek}
           label="Position in the game"
-          valueText={stage ? `Training ${stage.pct}%, episode ${stage.episode}, piece ${frameL?.piece ?? 0}` : `Piece ${player.idx} of ${Math.max(0, count - 1)}`}
-          bubble={live ? (stage ? `${stage.pct}% \u00b7 piece ${frameL?.piece ?? 0}` : `piece ${player.idx}`) : "loading"}
+          valueText={stage ? `Training ${stage.pct}%, episode ${stage.episode}, piece ${frameL?.piece ?? 0}` : `Piece ${frameL?.piece ?? player.idx} of ${item.pieces ?? Math.max(0, count - 1)}`}
+          bubble={live ? (stage ? `${stage.pct}% \u00b7 piece ${frameL?.piece ?? 0}` : `piece ${frameL?.piece ?? player.idx}`) : "loading"}
           markers={markers}
           disabled={!live}
         />

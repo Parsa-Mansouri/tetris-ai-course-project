@@ -1,0 +1,546 @@
+%% =====================================================================
+%% CMP4501 Introduction to Artificial Intelligence and Expert Systems
+%% Fall 2026 -- Course Project Report (Group 3)
+%% Filled from the course template. Compile with pdfLaTeX + BibTeX.
+%% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{pgfplots}
+\usepgfplotslibrary{fillbetween}
+\pgfplotsset{compat=1.17}
+\usepackage{caption}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+%% ---------------------------------------------------------------------
+%% Guide boxes (from the template): hidden, the guides are not used here
+%% ---------------------------------------------------------------------
+\newif\ifshowguide
+\showguidefalse
+\newcommand{\guide}[1]{%
+  \ifshowguide
+  \begin{tcolorbox}[colback=blue!4,colframe=blue!45!black,
+    title={Guide -- hide before submission},fonttitle=\bfseries\small,
+    fontupper=\small,breakable]
+  #1
+  \end{tcolorbox}
+  \fi}
+
+%% ---------------------------------------------------------------------
+%% Project information
+%% ---------------------------------------------------------------------
+\newcommand{\projecttitle}{Tetris with Reinforcement Learning: Approximate Q-learning vs.\ Tabular Q-learning}
+\newcommand{\groupno}{3}
+\newcommand{\environment}{Tetris Gymnasium 0.3.1 (\texttt{tetris\_gymnasium/Tetris})}
+\newcommand{\repourl}{https://github.com/Parsa-Mansouri/tetris-ai-course-project}
+\newcommand{\websiteurl}{https://parsa-mansouri.github.io/tetris-ai-course-project/}
+
+\begin{document}
+
+%% ---------------------------------------------------------------------
+%% Title block
+%% ---------------------------------------------------------------------
+\begin{center}
+  {\small CMP4501 Introduction to Artificial Intelligence and Expert Systems \textbullet{} Fall 2026}\\[0.4em]
+  {\small Instructor: Asst.\ Prof.\ Baris Ozcan}\\[1.2em]
+  {\LARGE\bfseries \projecttitle}\\[1.2em]
+  \begin{tabular}{ll}
+    \textbf{Group} & \groupno \\
+    \textbf{Environment} & \environment \\
+  \end{tabular}\\[0.8em]
+  \begin{tabular}{lc}
+    \toprule
+    \textbf{Name Surname} & \textbf{Student No} \\
+    \midrule
+    Parsa Mansouri & 2356010 \\
+    Mahri Durdyyeva & 2354254 \\
+    Kadircan Soysal & 2101945 \\
+    \bottomrule
+  \end{tabular}\\[0.8em]
+  \textbf{Code:} \url{\repourl}\\
+  \textbf{Project website:} \url{\websiteurl}
+\end{center}
+
+%% ---------------------------------------------------------------------
+\begin{abstract}
+Tetris is a hard environment for reinforcement learning (RL). The state space is huge, the pieces come in random order, and one bad placement (a hole) can hurt the agent many moves later. We train an agent to play Tetris on a $10 \times 20$ board in the \texttt{tetris-gymnasium} environment. We compare two methods from the course: approximate Q-learning with a linear value function (Method A) and tabular Q-learning on binned features (Method B). Both methods learn the value of the board after a placement (an afterstate). We use potential-based reward shaping and an $\varepsilon$-greedy schedule that decays with the episode number. We compare with a random agent and a simple hand rule. All results are the mean and standard deviation over 5 seeds, using a greedy policy and 20 evaluation games per seed, with a cap of 500 pieces (at most 200 lines). Method A clears $166.0 \pm 55.9$ lines per game. The random agent clears $0.0$ lines, the hand rule clears $12.1$, and Method B clears only $0.1 \pm 0.1$. Reward shaping did not help in our runs: the default reward gave $194.2 \pm 3.9$ lines. In an extra test with a cap of 10000 pieces, Method A played all 10000 pieces without losing in 3 of 3 games.
+\end{abstract}
+
+%% ---------------------------------------------------------------------
+\section{Introduction}
+In Tetris, the agent places falling pieces on a board. A row that is completely full is removed (a cleared line). The agent should clear many lines and keep the stack low, so that the game does not end. The game ends when a new piece cannot appear at the top.
+
+Tetris is difficult for three reasons. First, the number of board states is huge (about $2^{200}$ fillings of the board), so a plain table over boards is impossible. Second, the next piece is random, so the environment is stochastic. Third, the reward is delayed: a hole made now can cause a loss many moves later.
+
+We compare two methods from the course. Method A is approximate Q-learning with a linear value function (Lecture 09). Method B is tabular Q-learning on binned features (Lecture 08). We add potential-based reward shaping~\cite{ng1999policy}, an $\varepsilon$-greedy schedule, and two baselines. We run 5 seeds for every method and baseline.
+
+Main findings: Method A clears $166.0 \pm 55.9$ lines per game and four of its five seeds reach $185.9$ to $196.8$ lines, close to the cap of 200. Method B stays near 0 lines. A slow decay of $\varepsilon$ and a larger step size $\alpha$ help Method A. Reward shaping did not help.
+
+Our contributions: (i) a fast exact environment wrapper and our own afterstate features, (ii) both methods with unit tests of the update rules, (iii) five design experiments with 5 seeds each (the sweep uses 2 seeds), (iv) a long-game test that shows the 500-piece cap limits the scores, and (v) videos and a website.
+
+%% ---------------------------------------------------------------------
+\section{Environment and Problem Formulation}
+
+\subsection{Environment Description}
+We use the package \texttt{tetris-gymnasium} 0.3.1~\cite{tetrisgymnasium} with Gymnasium 1.4.0 and the environment id \texttt{tetris\_gymnasium/Tetris}. The board has 10 columns and 20 rows. One of 7 pieces (I, O, T, S, Z, J, L) falls from the top. The pieces come from a 7-bag randomizer, so their order is random. The goal is to place pieces so that full rows are cleared and the stack stays low. The game ends when a new piece cannot appear at the top.
+
+We use the wrapper \texttt{GroupedActionsObservations}. One action means ``put the current piece in column $x$ with $\mathrm{rot}$ clockwise rotations'', encoded as $a = 4x + \mathrm{rot}$. This gives 40 actions. Placements that do not fit are illegal, and we always use the action mask, so the agent never takes an illegal action. For each of the 40 actions, the environment gives the board after that placement (full rows already removed). The library never truncates an episode, so a good agent could play forever. We therefore stop an episode after 500 placed pieces (truncation). Figure~\ref{fig:env} shows an example board.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.45\linewidth]{figures/board_example.png}
+  \caption{An example board of the environment. The colours show the piece types.}
+  \label{fig:env}
+\end{figure}
+
+\subsection{MDP Formulation}
+We model the problem as a Markov Decision Process $(\mathcal{S}, \mathcal{A}, P, R, \gamma)$, summarised in Table~\ref{tab:mdp}. The agent maximises the expected discounted return
+\begin{equation}
+  G_t = \sum_{k=0}^{\infty} \gamma^{k} r_{t+k+1}, \qquad 0 \le \gamma < 1.
+  \label{eq:return}
+\end{equation}
+Here $G_t$ is the return from time step $t$, $r_{t+k+1}$ is the reward received $k+1$ steps after $t$, $k$ is the step offset in the sum, and $\gamma$ is the discount factor (rewards far in the future count less). The 500-piece cap makes every episode finite, so the sum has at most 500 non-zero terms.
+
+\begin{table}[htbp]
+  \centering
+  \caption{MDP components of the Tetris environment.}
+  \label{tab:mdp}
+  \begin{tabular}{lp{0.72\linewidth}}
+    \toprule
+    \textbf{Component} & \textbf{Description} \\
+    \midrule
+    States $\mathcal{S}$ & The $10 \times 20$ board, the current piece, the queue of next pieces, and the hidden 7-bag state. \\
+    Actions $\mathcal{A}$ & 40 placements $a = 4x + \mathrm{rot}$, with column $x \in \{0,\dots,9\}$ and rotation $\mathrm{rot} \in \{0,\dots,3\}$. In each state only legal placements are allowed. \\
+    Transition $P(s' \mid s,a)$ & The piece is dropped, full rows are removed, and the next piece comes from the 7-bag. The board change is deterministic. The next piece is random, so $P$ is stochastic. \\
+    Reward $R(s,a,s')$ & $+1$ for each placed piece, plus $10\,\ell^2$ for $\ell$ cleared lines (0 lines: $+1$, 1: $+11$, 2: $+41$, 3: $+91$, 4: $+161$). The placement that ends the game gives $0$. \\
+    Discount $\gamma$ & 0.95. \\
+    Termination & The next piece cannot be placed at the top (game over). The terminal value is 0. \\
+    Truncation & After 500 placed pieces. Truncation is not terminal: the update still bootstraps from $s'$. \\
+    Opponent & None (single-agent problem). \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Observability.} The environment state contains the full board, the current piece and the queue, so it is almost fully observable. Only the remaining 7-bag contents are hidden. Our agent sees much less: only the afterstate features of Section~\ref{sec:state} (four numbers about the board after the placement, the lines cleared, and a topout flag). So the agent works with a partially observed state representation. The process is then not exactly Markov for the agent, and the best policy over these features can be worse than the best policy over the full state. We made this choice to keep learning fast on a laptop CPU.
+
+\subsection{State Representation}
+\label{sec:state}
+For each of the 40 actions we compute a raw feature row from the board after the placement. We use our own features, because for a game-over placement the library returns an all-zero board, which looks like a perfect empty board. We add a \texttt{topout} flag for this case. Table~\ref{tab:features} lists the features.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Afterstate features. $h_i$ is the height of column $i$.}
+  \label{tab:features}
+  \begin{tabular}{llcc}
+    \toprule
+    \textbf{Feature} & \textbf{Meaning} & \textbf{Raw range} & \textbf{Divide by} \\
+    \midrule
+    \texttt{agg\_height} & sum of the 10 column heights & 0--200 & 200 \\
+    \texttt{max\_height} & highest column & 0--20 & 20 \\
+    \texttt{holes} & empty cells with a block above them & 0--about 50 & 50 \\
+    \texttt{bumpiness} & $\sum_{i=1}^{9} \lvert h_i - h_{i+1} \rvert$ & 0--about 100 & 100 \\
+    \texttt{lines} & lines cleared by this placement & 0--4 & 4 \\
+    \texttt{topout} & 1 if this placement ends the game & 0 or 1 & none \\
+    bias & constant 1 (Method A only) & 1 & none \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Method A input.} The feature vector has $n = 7$ numbers:
+\begin{equation}
+  f(s,a) = \big[\,\tfrac{\text{agg\_height}}{200},\ \tfrac{\text{max\_height}}{20},\ \tfrac{\text{holes}}{50},\ \tfrac{\text{bumpiness}}{100},\ \tfrac{\text{lines}}{4},\ \text{topout},\ 1\,\big].
+  \label{eq:features}
+\end{equation}
+
+\paragraph{Method B input: the binning function $\phi$.} Method B maps the raw features to one table index $\phi(f(s,a))$. Each feature is binned with \texttt{np.digitize}: the bin of a value $v$ is the number of edges that are $\le v$. Table~\ref{tab:bins} gives the bins of the main setting. The bins are combined as a mixed-radix number, so there are $4 \cdot 4 \cdot 4 \cdot 5 = 320$ normal keys. Every placement with $\text{topout}=1$ maps to one extra reserved key. So the table has 321 keys. Without this key, a game-over placement would share a key with a normal placement, and the agent could not learn to avoid it.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Bins of Method B (\texttt{B\_main}).}
+  \label{tab:bins}
+  \begin{tabular}{lccl}
+    \toprule
+    \textbf{Feature} & \textbf{Edges} & \textbf{Bins} & \textbf{Bin ranges} \\
+    \midrule
+    holes & 1, 2, 3 & 4 & 0, 1, 2, 3+ \\
+    bumpiness & 3, 6, 10 & 4 & 0--2, 3--5, 6--9, 10+ \\
+    max\_height & 5, 10, 15 & 4 & 0--4, 5--9, 10--14, 15+ \\
+    lines & 1, 2, 3, 4 & 5 & 0, 1, 2, 3, 4 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+%% ---------------------------------------------------------------------
+\section{Methodology}
+Both methods learn from afterstates. After the agent picks a placement $a$ in state $s$, the board is fully known, and only the next piece is random. So we score each placement by the features $f(s,a)$ of the board it creates. We use the notation of the lectures: $s$ is the state, $a$ the action, $s'$ the next state, $R(s,a,s')$ the reward, $\gamma \in [0,1)$ the discount, and $\alpha \in (0,1]$ the learning rate. $A(s')$ is the set of legal actions in $s'$.
+
+\subsection{Method A: Approximate Q-learning (Linear)}
+Method A follows Lecture 09. It uses a linear value function with the $n=7$ features of Eq.~\eqref{eq:features}:
+\begin{equation}
+  Q_w(s,a) = \sum_{i=1}^{n} w_i f_i(s,a),
+  \label{eq:qlinear}
+\end{equation}
+where $w_i$ is the weight of feature $f_i$ (all weights start at 0). The update is
+\begin{align}
+  \delta &= \Big[ R(s,a,s') + \gamma \max_{a' \in A(s')} Q_w(s',a') \Big] - Q_w(s,a), \label{eq:delta}\\
+  w_i &\leftarrow w_i + \alpha \, \delta \, f_i(s,a), \label{eq:wupdate}
+\end{align}
+where $\delta$ is the temporal-difference error (``difference'' in the lecture). If $s'$ is terminal, the bracket in Eq.~\eqref{eq:delta} is just $R(s,a,s')$. This is the Q-learning idea~\cite{watkins1992qlearning,sutton2018reinforcement} with a linear function. The 7 weights are shared by all boards, so a weight learned on one board is used on every other board. Method A therefore generalises to boards it has never seen. The price is that it can only represent a linear value, so it cannot capture interactions between features.
+
+\begin{algorithm}[h]
+  \caption{Method A: approximate Q-learning with $\varepsilon$-greedy exploration}
+  \label{alg:A}
+  \begin{algorithmic}[1]
+    \State Initialise $w \gets 0$
+    \For{episode $k = 0, \dots, N_{ep}-1$ ($k$ = episodes finished so far)}
+      \State $s \gets$ reset the environment
+      \While{not terminated and not truncated}
+        \State Choose $a$ $\varepsilon_k$-greedily over legal actions, with $Q_w(s,a) = w \cdot f(s,a)$
+        \State Take $a$, observe $R$ and $s'$
+        \If{shaping on}
+          \State $R \gets R + \gamma\Phi(s') - \Phi(s)$ \Comment{$\Phi(\text{terminal}) = 0$, Eq.~\eqref{eq:shaping}}
+        \EndIf
+        \If{$s'$ is terminal}
+          \State $y \gets R$
+        \Else
+          \State $y \gets R + \gamma \max_{a' \in A(s')} Q_w(s',a')$
+        \EndIf
+        \State $\delta \gets y - Q_w(s,a)$
+        \State $w_i \gets w_i + \alpha\,\delta\,f_i(s,a)$ for all $i$
+        \State $s \gets s'$
+      \EndWhile
+      \State Decay $\varepsilon$ with Eq.~\eqref{eq:epsilon}
+    \EndFor
+  \end{algorithmic}
+\end{algorithm}
+
+\subsection{Method B: Tabular Q-learning on Binned Features}
+Method B follows Lecture 08. It stores one number $Q[\kappa]$ for each key $\kappa = \phi(f(s,a))$ (a Q-table over afterstate keys), and a visit count $N[\kappa]$. The update is
+\begin{align}
+  y &= R(s,a,s') + \gamma \max_{a' \in A(s')} Q\big[\phi(f(s',a'))\big], \label{eq:sample}\\
+  Q\big[\phi(f(s,a))\big] &\leftarrow (1-\alpha)\, Q\big[\phi(f(s,a))\big] + \alpha\, y. \label{eq:tabupdate}
+\end{align}
+If $s'$ is terminal, $y = R(s,a,s')$. All entries start at 0. Method B differs from Method A in three ways. It has one separate number per key, so it can represent any shape of value over its few bins. It cannot share knowledge between neighbouring keys, and a key that was never visited has no information. The bins also throw away detail. Both methods are off-policy and model-free, and both are updated after every step.
+
+In the experiment of Section~\ref{sec:design}, Method B can also use an exploration function (Lecture 09): the agent acts greedily on $g(u,n) = u + k_e/(n+1)$, where $u = Q[\kappa]$, $n = N[\kappa]$, and $k_e$ is a constant (we use $k_e = 1.0$). The same $g$ is used inside the max of Eq.~\eqref{eq:sample}, and $\varepsilon = 0$ in this mode. We use $n+1$ so that $n=0$ does not divide by zero.
+
+\begin{algorithm}[h]
+  \caption{Method B: tabular Q-learning on binned afterstate features}
+  \label{alg:B}
+  \begin{algorithmic}[1]
+    \State Initialise $Q[\kappa] \gets 0$ and $N[\kappa] \gets 0$ for all 321 keys
+    \For{episode $k = 0, \dots, N_{ep}-1$ ($k$ = episodes finished so far)}
+      \State $s \gets$ reset the environment
+      \While{not terminated and not truncated}
+        \State Choose $a$ $\varepsilon_k$-greedily over legal actions, with value $Q[\phi(f(s,a))]$
+        \State Take $a$, observe $R$ and $s'$
+        \If{shaping on}
+          \State $R \gets R + \gamma\Phi(s') - \Phi(s)$
+        \EndIf
+        \State $\kappa \gets \phi(f(s,a))$
+        \If{$s'$ is terminal}
+          \State $y \gets R$
+        \Else
+          \State $y \gets R + \gamma \max_{a' \in A(s')} Q[\phi(f(s',a'))]$
+        \EndIf
+        \State $Q[\kappa] \gets (1-\alpha)\,Q[\kappa] + \alpha\,y$; \quad $N[\kappa] \gets N[\kappa] + 1$
+        \State $s \gets s'$
+      \EndWhile
+      \State Decay $\varepsilon$ with Eq.~\eqref{eq:epsilon}
+    \EndFor
+  \end{algorithmic}
+\end{algorithm}
+
+\subsection{Reward Design}
+The environment reward $R$ is $+1$ for every placed piece (staying alive), $+10\,\ell^2$ for $\ell$ cleared lines, and $0$ for the placement that ends the game. The game-over penalty is therefore implicit: the agent loses all future $+1$ rewards. We report lines cleared (unshaped) as the main metric, so shaped and unshaped runs can be compared.
+
+For the shaped reward we use potential-based shaping~\cite{ng1999policy}, $R' = R + F$ with
+\begin{equation}
+  F(s,a,s') = \gamma \Phi(s') - \Phi(s), \qquad \Phi(s) = -c_h \cdot \text{holes}(s) - c_b \cdot \text{bumpiness}(s).
+  \label{eq:shaping}
+\end{equation}
+Here $\Phi(s)$ is the potential of board $s$ (higher is better), $c_h = 0.1$ weights the holes, and $c_b = 0.02$ weights the bumpiness. For a terminal $s'$ we set $\Phi(s') = 0$. For example, if $s$ has 4 holes and bumpiness 10, then $\Phi(s) = -0.6$. If $s'$ has 5 holes and bumpiness 8, then $\Phi(s') = -0.66$ and $F = 0.95 \cdot (-0.66) - (-0.6) = -0.027$.
+
+Why potential-based? The shaping terms add up (telescope) over an episode:
+\begin{equation}
+  \sum_{t=0}^{T-1} \gamma^{t} F_t = \gamma^{T} \Phi(s_T) - \Phi(s_0),
+  \label{eq:telescope}
+\end{equation}
+where $T$ is the last step and $s_T$ the last state. With $\Phi(\text{terminal}) = 0$, the sum is $-\Phi(s_0)$ for an episode that ends by game over. The start state $s_0$ does not depend on the policy, so this is the same for every policy. At the 500-piece cap, the end term is $\gamma^{500} \approx 7 \cdot 10^{-12}$ times $\Phi(s_T)$, which is negligible. So the optimal policy stays the same~\cite{ng1999policy}, and we give the agent a denser hint (``holes and bumps are bad'') without changing what is optimal.
+
+\subsection{Exploration Strategy}
+We use $\varepsilon$-greedy exploration (Lecture 09): with probability $\varepsilon$ the agent picks a uniformly random legal action, otherwise it picks the legal action with the highest $Q$ (ties are broken randomly). $\varepsilon$ decays with the episode number $k$:
+\begin{equation}
+  \varepsilon_k = \max\!\left(\varepsilon_{\min},\; \varepsilon_0 \, d^{\,k}\right), \qquad d = \Big(\frac{\varepsilon_{\min}}{\varepsilon_0}\Big)^{\frac{1}{\rho \, N_{ep}}}, \quad d \in (0,1).
+  \label{eq:epsilon}
+\end{equation}
+Here $k$ is the episode index, $\varepsilon_0 = 1.0$ the start value, $\varepsilon_{\min} = 0.01$ the final value, $d$ the decay factor per episode, $N_{ep}$ the number of training episodes, and $\rho$ (``reach\_frac'') the fraction of training after which $\varepsilon$ reaches $\varepsilon_{\min}$. The main runs use $\rho = 0.65$ and $N_{ep} = 1000$, so $d = 0.01^{1/650} \approx 0.99294$. The fast-decay run uses $\rho = 0.2$, so $d = 0.01^{1/200} \approx 0.97724$. Figure~\ref{fig:eps} shows both schedules.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.7\linewidth]{figures/epsilon.png}
+  \caption{$\varepsilon$ against the training episode for the two decay speeds ($\rho = 0.65$ slow, $\rho = 0.2$ fast).}
+  \label{fig:eps}
+\end{figure}
+
+\subsection{Baselines}
+\begin{enumerate}
+  \item \textbf{Random agent:} picks a uniformly random legal action.
+  \item \textbf{Hand rule (heuristic):} picks the legal placement with the fewest holes. Ties go to the lowest aggregate height, then to the lowest action id. A game-over placement is chosen only if all legal placements end the game. This agent does not learn. It is a reference point.
+\end{enumerate}
+
+%% ---------------------------------------------------------------------
+\section{Experimental Setup}
+Table~\ref{tab:hyper} lists the hyperparameters of the two main runs.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hyperparameters of the main runs (\texttt{A\_main}, \texttt{B\_main}).}
+  \label{tab:hyper}
+  \begin{tabular}{lcc}
+    \toprule
+    \textbf{Hyperparameter} & \textbf{Method A} & \textbf{Method B} \\
+    \midrule
+    Learner & linear approx.\ Q-learning & tabular Q-learning, 321 keys \\
+    Learning rate $\alpha$ & 0.03 & 0.1 \\
+    Discount factor $\gamma$ & 0.95 & 0.95 \\
+    Training episodes $N_{ep}$ & 1000 & 1000 \\
+    $\varepsilon_0$, $\varepsilon_{\min}$, $\rho$ & 1.0, 0.01, 0.65 & 1.0, 0.01, 0.65 \\
+    Decay $d$ & $0.01^{1/650} \approx 0.99294$ & $0.01^{1/650} \approx 0.99294$ \\
+    Piece cap & 500 & 500 \\
+    Shaping $c_h$, $c_b$ & 0.1, 0.02 & 0.1, 0.02 \\
+    Random seeds & 5 (seeds 1--5) & 5 (seeds 1--5) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{How we chose the hyperparameters.} Short pilot runs on seed 1 showed that Method A does not learn with the starting step size of the project brief. With 600 episodes it cleared only about 6 to 8 lines ($\alpha = 0.01$) or 0 lines ($\alpha = 0.001$), against 29.5 lines for $\alpha = 0.03$ (this pilot run was without shaping). The reason is that the features are scaled to about $[0,1]$, so each weight step is small. So we set $\alpha = 0.03$ and 1000 episodes. A small sweep (Section~\ref{sec:sweep}) then checked this choice, using seeds 101 and 102 only. The pilot used seed 1, which is also a reported seed, but it only fixed $\alpha$ and the training length. The values $c_h$, $c_b$ and the bin edges were set by hand (simple, small values). The tabular $\alpha = 0.1$ is the config default. A pilot with 0.3 was not clearly better.
+
+\paragraph{Evaluation protocol.} We use the greedy policy ($\varepsilon = 0$, no learning) on 20 fixed evaluation games. Evaluation game $i$ ($i = 0,\dots,19$) uses the environment seed $10000000 + i + 1$, the same for every method. We evaluate at episode 0, every 100 training episodes, and at the end. Training episode $k$ of run seed $s$ uses the environment seed $100000\,s + k + 1$. We use 5 seeds (1 to 5) for every method and baseline. Tables show the mean $\pm$ standard deviation over seeds (the standard deviation of the 5 per-seed means).
+
+\paragraph{Metrics.}
+\begin{itemize}
+  \item \emph{Lines cleared} per game (unshaped): the main metric. With the cap of 500 pieces, the maximum is 200 lines (500 pieces $\times$ 4 cells $/$ 10 columns).
+  \item \emph{Pieces placed} per game (at most 500).
+  \item \emph{Episodes to threshold:} the first evaluation whose mean lines is at least 50\% of that seed's final mean lines.
+  \item \emph{Training time} in minutes.
+\end{itemize}
+
+\paragraph{Compute.} We trained on a CPU (AMD Ryzen 7 5800HS, 16 logical cores, no GPU) with 12 worker processes in parallel. All 53 runs took about 79 minutes of wall time. The mean training time per run was 26.2 minutes for Method A and 6.2 minutes for Method B. These times were measured while 12 runs shared the CPU, so a single run alone would be faster. Learning curves use a moving average of 20 episodes, the mean over seeds, and a $\pm 1$ standard deviation band.
+
+%% ---------------------------------------------------------------------
+\section{Results}
+Table~\ref{tab:results} shows the main comparison. All numbers are for the greedy policy, as mean $\pm$ std over 5 seeds (each seed is the mean of 20 evaluation games).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Final performance, mean $\pm$ std over 5 seeds (std over the per-seed means). Threshold: first evaluation whose mean lines is at least 50\% of the seed's final mean lines. For Method B, the threshold is defined for one seed only (seed 5).}
+  \label{tab:results}
+  \small
+  \begin{tabular}{lcccc}
+    \toprule
+    \textbf{Method} & \textbf{Final lines} & \textbf{Pieces placed} & \textbf{Episodes to thr.} & \textbf{Train time (min)} \\
+    \midrule
+    Approx.\ Q-learning (Method A) & $166.0 \pm 55.9$ & $430.2 \pm 130.4$ & $480 \pm 223$ & 26.2 \\
+    Tabular Q-learning (Method B) & $0.1 \pm 0.1$ & $31.6 \pm 0.6$ & $900 \pm 0$ & 6.2 \\
+    Random agent & $0.0 \pm 0.0$ & $19.3 \pm 0.5$ & -- & -- \\
+    Heuristic (fewest holes) & $12.1 \pm 0.0$ & $58.2 \pm 0.0$ & -- & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+For Method B, the threshold is defined only for seed 5, the one seed with final lines $> 0$. Seeds 1 to 4 ended at 0 lines, so $900 \pm 0$ comes from one seed and means little. For Method A, all 5 seeds count (they reach the threshold at episodes 300, 800, 700, 300 and 300).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/curves_main.png}
+  \caption{Learning curves: lines cleared per training game, moving average of 20 episodes, mean over 5 seeds, shaded $\pm 1$ std.}
+  \label{fig:curves}
+\end{figure}
+
+Figure~\ref{fig:curves} uses training games, so it includes random exploration. Method A starts to learn after about 200 episodes. Its moving average is 0.4 lines at episode 200, 12.7 at episode 300, 76.1 at episode 500, and 150.4 at episode 1000 (mean over 5 seeds). The curve keeps rising while $\varepsilon$ falls, because less exploration means fewer random mistakes. The greedy evaluation (every 100 episodes) jumps earlier: the mean over 5 seeds is 2.9 lines at episode 200 and 117.5 at episode 300. Method B stays flat near 0 lines for all 1000 episodes (0.1 at the end), which is only a little above the random agent (0.0 lines, 19.3 pieces). The hand rule is a flat reference at 12.1 lines. In the greedy evaluation, Method A passes it between episode 200 and episode 300.
+
+The wide band of Method A comes from seed 2. This seed learned slowly (greedy evaluation 27.4 lines at episode 800) and ended at 54.5 lines, while the other 4 seeds ended at 185.9 to 196.8 lines. Even with seed 2, the gap between Method A and Method B is much larger than the variation across seeds. For videos of the trained agents see Section~\ref{sec:videos} and the project website.
+
+\subsection{Long-Game Test}
+Training and evaluation stop a game at 500 pieces. As an extra test outside the main protocol, we raised the cap and let the final \texttt{A\_main} seed 1 agent play greedy games (results saved in \texttt{results/long\_game.json}). With a cap of 1000 pieces and game seed 10000001, it placed all 1000 pieces without losing and cleared 399 lines. At most 400 lines are possible with 1000 pieces. With a cap of 10000 pieces and game seeds 10000001 to 10000003, the agent placed all 10000 pieces in every game and cleared 3996 lines each time (at most 4000 are possible). So the 500-piece cap, not the agent, limits the scores in Table~\ref{tab:results}. This is a single trained agent (seed 1) and only 3 long games, so it shows that a trained agent can survive for very long, not how often this happens.
+
+%% ---------------------------------------------------------------------
+\section{Analysis of Design Choices}
+\label{sec:design}
+In each experiment one factor changes and everything else stays fixed. Each run uses 5 seeds (except the sweep). Table~\ref{tab:design} summarises the final greedy lines.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Design experiments: final greedy lines, mean $\pm$ std over 5 seeds (sweep: mean over 2 seeds).}
+  \label{tab:design}
+  \begin{tabular}{llc}
+    \toprule
+    \textbf{Experiment} & \textbf{Setting (run name)} & \textbf{Final lines} \\
+    \midrule
+    Reward shaping (A) & shaped (\texttt{A\_main}) & $166.0 \pm 55.9$ \\
+     & default reward (\texttt{A\_default\_reward}) & $194.2 \pm 3.9$ \\
+    \midrule
+    Epsilon decay (A) & slow, $\rho = 0.65$ (\texttt{A\_main}) & $166.0 \pm 55.9$ \\
+     & fast, $\rho = 0.2$ (\texttt{A\_fast\_decay}) & $53.3 \pm 28.6$ \\
+    \midrule
+    Number of bins (B) & coarse, 161 keys (\texttt{B\_coarse\_bins}) & $0.04 \pm 0.08$ \\
+     & main, 321 keys (\texttt{B\_main}) & $0.07 \pm 0.14$ \\
+     & fine, 561 keys (\texttt{B\_fine\_bins}) & $0.00 \pm 0.00$ \\
+    \midrule
+    Exploration function (B) & $\varepsilon$-greedy (\texttt{B\_main}) & $0.07 \pm 0.14$ \\
+     & $g(u,n) = u + k_e/(n+1)$ (\texttt{B\_explore\_fn}) & $0.12 \pm 0.24$ \\
+    \midrule
+    Sweep (A, 2 seeds) & $\alpha = 0.01$ & 7.8 \\
+     & $\alpha = 0.1$ & 196.2 \\
+     & $\gamma = 0.9$ & 192.8 \\
+     & $\gamma = 0.99$ & 193.6 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Reward Shaping}
+We compare \texttt{A\_main} (shaped) with \texttt{A\_default\_reward} (factor: shaping on or off). Without shaping, the agent cleared $194.2 \pm 3.9$ lines, and all 5 seeds ended between 186.5 and 196.9 lines. With shaping, it cleared $166.0 \pm 55.9$ lines. So in our runs shaping did not help, and it made the result less stable. Seed 2 of \texttt{A\_main} learned slowly: its greedy evaluation was 27.4 lines at episode 800, 97.5 at episode 900, 60.0 at episode 1000, and its final evaluation was 54.5 lines. The default reward also learned faster on average: the greedy mean over 5 seeds at episode 200 was 64.0 lines, against 2.9 with shaping (Figure~\ref{fig:shaping}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figures/exp_reward_shaping.png}
+  \caption{Reward shaping: \texttt{A\_main} (shaped) against \texttt{A\_default\_reward}, 5 seeds each.}
+  \label{fig:shaping}
+\end{figure}
+
+Our hypothesis (not tested): the environment already gives $+1$ per placed piece, a strong survival signal. The shaping term can add noise. On a game-over step, $\Phi$ of the terminal state is 0, so $-\Phi(s)$ becomes a bonus when the old board was bad, which can make a risky ending look less bad. Shaping may also need a different step size than $\alpha = 0.03$. Our test cannot say which reason is true.
+
+\subsection{Epsilon Decay Speed}
+We compare $\rho = 0.65$ (\texttt{A\_main}) with $\rho = 0.2$ (\texttt{A\_fast\_decay}). The slow schedule gave $166.0 \pm 55.9$ lines and the fast schedule gave $53.3 \pm 28.6$ lines (Figure~\ref{fig:epsdecay}). Slow decay is clearly better. The greedy mean at episode 1000 is 49.4 lines for fast decay (the 53.3 above is the final evaluation).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figures/exp_eps_decay.png}
+  \caption{Epsilon decay speed: slow ($\rho = 0.65$) against fast ($\rho = 0.2$), Method A, 5 seeds each.}
+  \label{fig:epsdecay}
+\end{figure}
+
+Possible explanation (not tested): with fast decay, $\varepsilon$ reaches 0.01 after only 200 episodes. Then the agent explores almost nothing and may see fewer different boards while the weights are still bad. The update uses the max over the next afterstates, so it needs good data about many boards.
+
+\subsection{Number of Bins}
+We compare three settings of the \texttt{max\_height} edges for Method B: $[10]$, $[5,10,15]$ and $[3,6,9,12,15,18]$ (all other edges stay the same). All three stayed near zero: $0.04 \pm 0.08$, $0.07 \pm 0.14$ and $0.0 \pm 0.0$ lines (Figure~\ref{fig:bins}). The differences are far smaller than the spread, so we cannot say that one setting is better.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figures/exp_bins.png}
+  \caption{Number of bins for Method B: coarse, main and fine, 5 seeds each.}
+  \label{fig:bins}
+\end{figure}
+
+Possible explanation (not tested): the table learns only for keys it has visited. In the final checkpoint of \texttt{B\_main} (after 1000 episodes), only 36 to 38 of the 321 keys have a visit count above 0. With about 30 pieces per episode, the table agent sees few boards, and almost all of them lose quickly. Finer bins give fewer visits per key, and coarser bins lose more detail. We think neither fixes the real problem: the table never finds a way to clear lines, so there is no good reward to spread around.
+
+\subsection{Exploration Function}
+We compare $\varepsilon$-greedy (\texttt{B\_main}) with the exploration function $g(u,n) = u + k_e/(n+1)$ (\texttt{B\_explore\_fn}). The exploration function gave $0.12 \pm 0.24$ lines and 28.1 pieces, against $0.07 \pm 0.14$ lines and 31.6 pieces for \texttt{B\_main} (Figure~\ref{fig:explorefn}). There is no real difference.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figures/exp_explore_fn.png}
+  \caption{Exploration function against $\varepsilon$-greedy for Method B, 5 seeds each.}
+  \label{fig:explorefn}
+\end{figure}
+
+Possible explanation (not tested): the bonus pushes the agent to try rarely visited keys, but the main problem of Method B is not a lack of tries. A good and a bad placement may often fall in the same key, so extra visits may not tell the agent what to do.
+
+\subsection{Hyperparameter Sweep for Method A}
+\label{sec:sweep}
+We changed $\alpha$ and $\gamma$ one at a time around $\alpha = 0.03$, $\gamma = 0.95$, with seeds 101 and 102 only (Figure~\ref{fig:sweep}). This is a rough check with 2 seeds. Final greedy lines (mean over 2 seeds): $\alpha = 0.01$ gave 7.8, $\alpha = 0.1$ gave 196.2, $\gamma = 0.9$ gave 192.8 and $\gamma = 0.99$ gave 193.6. The main setting is not part of this sweep, because it uses seeds 1 to 5.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figures/exp_sweep_A.png}
+  \caption{Sweep of $\alpha$ and $\gamma$ for Method A (seeds 101 and 102).}
+  \label{fig:sweep}
+\end{figure}
+
+Possible explanation (not tested): the features are scaled to about $[0,1]$, so with $\alpha = 0.01$ the weights move too slowly in 1000 episodes. A larger $\alpha$ of 0.1 reached almost the cap of 200 lines. The two $\gamma$ values gave nearly the same result, so the discount is not sensitive here. Our main choice $\alpha = 0.03$ is therefore not the best one we tried. We did not run $\alpha = 0.1$ with 5 seeds.
+
+%% ---------------------------------------------------------------------
+\section{Videos}
+\label{sec:videos}
+The project website shows the videos: \url{\websiteurl}. All clips are in the repository folder \texttt{media/} (\url{\repourl/tree/main/media}), as mp4 and as GIF. In each clip, one frame is one placed piece. The clips show greedy games.
+\begin{itemize}
+  \item \texttt{clip\_early.mp4}, \texttt{clip\_middle.mp4}, \texttt{clip\_final.mp4}: Method A (\texttt{A\_main}, seed 5, the median seed) at 10\%, 50\% and 100\% of training on the same game (seed 10000001). Results: 0 lines and 29 pieces, 56 lines and 167 pieces, and 195 lines and 500 pieces (the game ended at the piece cap).
+  \item \texttt{clip\_long\_1000.mp4}: the long game of 1000 pieces (399 lines, no loss), see the Long-Game Test above.
+  \item \texttt{clip\_other\_final.mp4}: Method B (\texttt{B\_main}, seed 3), final checkpoint, same game: 0 lines, 27 pieces.
+  \item \texttt{clip\_failure.mp4}: a failure case, see Section~\ref{sec:disc}.
+  \item \texttt{clip\_timelapse.mp4}: the same game played by \texttt{A\_main} seed 5 at 11 checkpoints from 0\% to 100\% of training. Lines cleared: 0, 0, 4, 194, 196, 56, 193, 193, 195, 198, 195. Learning is not monotone: the 50\% checkpoint has a dip (56 lines) between 196 and 193.
+\end{itemize}
+The clip numbers come from fresh greedy replays and can differ from the evaluation files.
+
+%% ---------------------------------------------------------------------
+\section{Discussion}
+\label{sec:disc}
+\paragraph{Why Method A did better.} Method A cleared $166.0 \pm 55.9$ lines and Method B cleared $0.1 \pm 0.1$ lines (mean $\pm$ std over 5 seeds). Our explanation (a hypothesis, not tested) is generalisation. The linear function of Eq.~\eqref{eq:qlinear} shares its weights across all boards. When the agent learns that holes are bad on one board, this helps on every board. The table of Method B updates only the key that was visited, so each key must learn on its own, and the keys that matter for clearing lines are rarely reached. Method B also loses information in the bins. With about 30 pieces per game, it gets little data from good boards, while Method A learns a good rule from the same data.
+
+\paragraph{Failure cases.}
+\begin{enumerate}
+  \item Method B fails in all its variants (4 variants, 5 seeds each). The best mean is 0.12 lines (\texttt{B\_explore\_fn}).
+  \item Method A seed 2 with shaping (54.5 lines) learned late and dropped in the last 100 episodes (97.5 lines at episode 900, 60.0 at episode 1000). This gives the large std of 55.9.
+  \item The failure clip (\texttt{clip\_failure.mp4}) is the shortest of 20 fresh greedy replays of the final \texttt{A\_main} seed 5 agent on game seed 10000003: 39 lines and 123 pieces. In the evaluation file, the same agent on the same game seed cleared 198 lines and placed 500 pieces. The big difference comes from random tie-breaking between equal moves, not from the pieces. We picked the shortest replay on purpose, so this is a rare bad game. Holes were not the problem (only 3 holes at the end). The problem was a tall, uneven stack: by piece 123 the column heights were 0, 5, 10, 17, 19, 19, 19, 7, 4, 5 on a board that is 20 rows high. Lines stayed at 34 from piece 102 to 111, so the agent did not bring the heights down. A possible reason (not tested): the agent saw few tall boards in training.
+  \item Learning is not monotone: in the time-lapse, the 50\% checkpoint cleared 56 lines, between 196 and 193.
+\end{enumerate}
+
+\paragraph{Limitations.}
+\begin{itemize}
+  \item The agent sees only a few board features, so it cannot tell apart two different boards with the same features (partial state representation).
+  \item Method A is linear, so it cannot model feature interactions. Method B loses detail in the bins.
+  \item We use grouped placements, so the agent does not learn to slide or rotate a piece in the air, and it does not use the hold slot or the queue.
+  \item The cap of 500 pieces means we measure play up to 500 pieces only, a ceiling of 200 lines. Most good runs are near this ceiling (default reward: $194.2 \pm 3.9$ lines; 4 of 5 \texttt{A\_main} seeds: 185.9 to 196.8 lines), so we cannot tell a good agent from a very good one. The long-game test shows the agent survives much longer.
+  \item The step size $\alpha = 0.03$ was tuned on a pilot with seed 1, which is also a reported seed. The sweep has only 2 seeds, and it suggests that $\alpha = 0.1$ would probably have been better.
+  \item Shaping hurt in our runs ($166.0$ against $194.2$ lines), although it is meant to help. We did not test why.
+  \item 5 seeds give only a rough estimate of the spread, and the CPU budget limits the number of episodes.
+\end{itemize}
+
+\paragraph{What we would try next.} Richer features (for example column heights and wells), a small neural network (DQN), using the next piece in the state, and tuning $c_h$ and $c_b$.
+
+%% ---------------------------------------------------------------------
+\section{Conclusion}
+Approximate Q-learning with a linear value function was the best method. It cleared $166.0 \pm 55.9$ lines and placed $430.2 \pm 130.4$ pieces per game (mean $\pm$ std over 5 seeds, 20 greedy games per seed, piece cap 500). Four of five seeds reached 185.9 to 196.8 lines, close to the cap of 200. Tabular Q-learning cleared $0.1 \pm 0.1$ lines, the random agent 0.0, and the hand rule 12.1. The linear method generalises across boards, and the table does not. Among the design choices, a slow $\varepsilon$ decay mattered a lot ($166.0$ against $53.3$ lines), and a larger step size helped (196.2 lines for $\alpha = 0.1$ against 7.8 for $\alpha = 0.01$, 2 sweep seeds). Surprisingly, reward shaping did not help: the default reward gave $194.2 \pm 3.9$ lines and was more stable. The number of bins and the exploration function did not change the result of the table method. In the long-game test the trained agent placed 10000 pieces without losing in 3 of 3 games. The main limits are the piece cap, the small number of seeds, and tuning on seed 1.
+
+%% ---------------------------------------------------------------------
+\bibliographystyle{plain}
+\bibliography{references}
+
+%% ---------------------------------------------------------------------
+\appendix
+\section{Team Contributions}
+\begin{tabular}{lp{0.6\linewidth}}
+  \toprule
+  \textbf{Member} & \textbf{Contribution} \\
+  \midrule
+  Parsa Mansouri & TBD by the team \\
+  Mahri Durdyyeva & TBD by the team \\
+  Kadircan Soysal & TBD by the team \\
+  \bottomrule
+\end{tabular}
+
+\section{AI Use Declaration}
+\begin{tabular}{p{0.34\linewidth}p{0.56\linewidth}}
+  \toprule
+  \textbf{AI tool(s) used} & Claude Code (Anthropic) \\
+  \midrule
+  \textbf{Purpose of use} & Writing code, the experiments pipeline, and drafts of the report and the website, under the team's direction. \\
+  \midrule
+  \textbf{Review and responsibility} & We declare that we have reviewed the content generated by artificial intelligence, made the necessary revisions, and are responsible for the accuracy and academic integrity of the submitted work. \\
+  \midrule
+  \textbf{Students' full names} & Parsa Mansouri, Mahri Durdyyeva, Kadircan Soysal \\
+  \midrule
+  \textbf{Date and signatures} & TBD by the team \\
+  \bottomrule
+\end{tabular}
+
+\end{document}

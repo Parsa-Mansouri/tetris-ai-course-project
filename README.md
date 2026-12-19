@@ -10,6 +10,7 @@
 
 - Website: https://parsa-mansouri.github.io/tetris-ai-course-project/
 - Repository: https://github.com/Parsa-Mansouri/tetris-ai-course-project
+- PDF version of this report (same content, course LaTeX template): [report/CMP4501_Group3_Tetris_RL_Report.pdf](report/CMP4501_Group3_Tetris_RL_Report.pdf)
 
 **Contents:** 1 Abstract, 2 Environment, 3 MDP, 4 State representation, 5 Methods, 6 Reward design, 7 Exploration, 8 Baselines, 9 Experimental setup, 10 Results, 11 Design choices, 12 Videos, 13 Discussion, 14 Conclusion, 15 How to run, 16 References, 17 Team contributions, 18 AI use declaration.
 
@@ -369,7 +370,7 @@ MP4: [clip_final.mp4](media/clip_final.mp4). Game numbers: 195 lines, 500 pieces
 
 ![Long game clip](media/clip_long_1000.gif)
 
-MP4: [clip_long_1000.mp4](media/clip_long_1000.mp4). This is an extra test outside the main protocol. Training and evaluation stop a game at 500 pieces. Here we raised the cap to 1000 pieces and let the final A_main seed 1 agent play one greedy game (game seed 10000001). It placed all 1000 pieces without losing and cleared 399 lines. 1000 pieces give at most 400 lines (each piece has 4 cells, a line has 10 cells). We also raised the cap to 10000 pieces for 3 games (game seeds 10000001 to 10000003, no video). The agent placed all 10000 pieces in every game and cleared 3996 lines each time (at most 4000 are possible). So the 500-piece cap, not the agent, limits the scores in Section 10. Reproduce with `python scripts/record_long_game.py --run A_main --seed 1 --pieces 1000`.
+MP4: [clip_long_1000.mp4](media/clip_long_1000.mp4). This is an extra test outside the main protocol. Training and evaluation stop a game at 500 pieces. Here we raised the cap to 1000 pieces and let the final A_main seed 1 agent play one greedy game (game seed 10000001). It placed all 1000 pieces without losing and cleared 399 lines. 1000 pieces give at most 400 lines (each piece has 4 cells, a line has 10 cells). We also raised the cap to 10000 pieces for 3 games (game seeds 10000001 to 10000003, no video). The agent placed all 10000 pieces in every game and cleared 3996 lines each time (at most 4000 are possible). So the 500-piece cap, not the agent, limits the scores in Section 10. The numbers are saved in `results/long_game.json`. Reproduce with `python scripts/record_long_game.py --run A_main --seed 1 --pieces 1000 --replay --survival-cap 10000`.
 
 **Other method, final**
 
@@ -466,7 +467,7 @@ python scripts/make_report_assets.py [--results results] [--media media] [--web 
 ```bash
 python -m tetris_rl.record [--results results] [--summary results/summary.json] [--media media] [--web website/public/data]
 python scripts/make_gifs.py                                   # GIF copies of the clips for this README
-python scripts/record_long_game.py --run A_main --seed 1 --pieces 1000   # extra long game
+python scripts/record_long_game.py --run A_main --seed 1 --pieces 1000 --replay --survival-cap 10000   # extra long game + survival test
 ```
 
 **Build the website** (in the `website/` folder; see `website/README` if present):

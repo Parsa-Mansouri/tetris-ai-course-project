@@ -1,0 +1,32 @@
+{
+ "run": "A_main",
+ "seed": 1,
+ "video": {
+  "cap": 1000,
+  "game_seed": 10000001,
+  "lines": 399,
+  "pieces": 1000,
+  "max_lines": 400
+ },
+ "survival": {
+  "cap": 10000,
+  "max_lines": 4000,
+  "games": [
+   {
+    "game_seed": 10000001,
+    "lines": 3996,
+    "pieces": 10000
+   },
+   {
+    "game_seed": 10000002,
+    "lines": 3996,
+    "pieces": 10000
+   },
+   {
+    "game_seed": 10000003,
+    "lines": 3996,
+    "pieces": 10000
+   }
+  ]
+ }
+}
