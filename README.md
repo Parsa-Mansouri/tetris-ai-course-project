@@ -348,6 +348,8 @@ Possible explanation (hypothesis, not tested): the features are scaled to about 
 
 Clips of the best method at different stages of training (greedy policy). Each clip is shown as an animated GIF so it plays directly on GitHub. The same clip as an mp4 is linked under it. One frame is one placed piece. The GIFs are made from the mp4s by `scripts/make_gifs.py`.
 
+**Download all videos as one zip, with plain-English file names:** [Tetris-RL-Videos.zip](https://github.com/Parsa-Mansouri/tetris-ai-course-project/raw/main/media/Tetris-RL-Videos.zip)
+
 **Early (10% of training)**
 
 ![Early clip](media/clip_early.gif)
