@@ -2,18 +2,35 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BASE } from "./format";
-import type { Replay } from "./types";
+import type { RawTimelapse, Replay, Stage } from "./types";
 
 // Replay files are fetched once and cached (hero and player share "final").
 const cache = new Map<string, Promise<Replay>>();
+
+// The time-lapse file holds one game per checkpoint. Join them into one frame list
+// and remember where each stage starts, so the player can treat it like any replay.
+function normalize(raw: Replay | RawTimelapse): Replay {
+  if (!("stages" in raw) || !Array.isArray(raw.stages) || "frames" in raw) return raw as Replay;
+  const rawStages = (raw as RawTimelapse).stages;
+  const frames: Replay["frames"] = [];
+  const stages: Stage[] = rawStages.map((st) => {
+    const start = frames.length;
+    frames.push(...st.frames);
+    return { pct: st.pct, episode: st.episode, lines: st.total_lines, pieces: st.total_pieces, start, end: frames.length - 1 };
+  });
+  return {
+    label: "timelapse", method: (raw as RawTimelapse).method, seed: (raw as RawTimelapse).seed, episode_seed: (raw as RawTimelapse).episode_seed,
+    total_lines: 0, total_pieces: 0, frames, stages,
+  };
+}
 
 export function fetchReplay(file: string): Promise<Replay> {
   let p = cache.get(file);
   if (!p) {
     p = fetch(`${BASE}/data/replays/${file}`).then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return r.json() as Promise<Replay>;
-    });
+      return r.json() as Promise<Replay | RawTimelapse>;
+    }).then(normalize);
     p.catch(() => cache.delete(file)); // allow a retry later
     cache.set(file, p);
   }

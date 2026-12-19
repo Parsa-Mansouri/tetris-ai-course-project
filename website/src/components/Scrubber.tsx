@@ -1,23 +1,33 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import s from "./Scrubber.module.css";
 
 // A custom slider (no browser <input type="range">). Pointer and keyboard work.
+// `markers` are positions (0..max) drawn on the track; a pointer near one snaps to it.
+// `bubble` is the always-visible readout above the thumb.
 export function Scrubber({
-  value, max, onChange, label, valueText, disabled,
+  value, max, onChange, label, valueText, bubble, markers, disabled,
 }: {
   value: number; max: number; onChange: (v: number) => void;
-  label: string; valueText: string; disabled?: boolean;
+  label: string; valueText: string; bubble?: string; markers?: number[]; disabled?: boolean;
 }) {
   const track = useRef<HTMLDivElement>(null);
-  const pct = max > 0 ? (value / max) * 100 : 0;
+  const [drag, setDrag] = useState(false);
+  const f = max > 0 ? value / max : 0;
+  const pct = f * 100;
 
   const fromPointer = (clientX: number) => {
     const el = track.current;
     if (!el || max <= 0) return;
     const rect = el.getBoundingClientRect();
-    const f = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    onChange(Math.round(f * max));
+    const frac = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    let v = Math.round(frac * max);
+    if (markers?.length) {
+      const near = markers.reduce((b, m) => (Math.abs(m - frac * max) < Math.abs(b - frac * max) ? m : b), markers[0]);
+      if (Math.abs(near - frac * max) <= Math.max(1, max * 0.02)) v = near;
+    }
+    onChange(v);
   };
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -36,21 +46,33 @@ export function Scrubber({
 
   return (
     <div
-      className="scrubber"
+      className={s.scrubber}
       data-disabled={disabled || undefined}
+      data-drag={drag}
       onPointerDown={(e) => {
         if (disabled) return;
         e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag(true);
         fromPointer(e.clientX);
       }}
       onPointerMove={(e) => {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) fromPointer(e.clientX);
       }}
+      onPointerUp={() => setDrag(false)}
+      onPointerCancel={() => setDrag(false)}
     >
-      <div ref={track} className="scrubber-track">
-        <div className="scrubber-fill" style={{ width: `${pct}%` }} />
+      {bubble && (
+        <span className={s.bubble} aria-hidden="true" style={{ left: `clamp(4.4rem, calc(10px + (100% - 20px) * ${f}), calc(100% - 4.4rem))` }}>
+          {bubble}
+        </span>
+      )}
+      <div ref={track} className={s.track}>
+        <div className={s.fill} style={{ transform: `scaleX(${f})` }} />
+        {markers?.map((m) => (
+          <span key={m} className={s.marker} style={{ left: `${max > 0 ? (m / max) * 100 : 0}%` }} aria-hidden="true" />
+        ))}
         <div
-          className="scrubber-thumb"
+          className={s.thumb}
           style={{ left: `${pct}%` }}
           role="slider"
           tabIndex={disabled ? -1 : 0}

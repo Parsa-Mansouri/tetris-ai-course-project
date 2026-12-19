@@ -11,7 +11,7 @@ export const PIECE_COLORS = [
 ] as const;
 
 // Chart colours (darker than the piece palette so they stay readable on paper).
-export const SERIES_COLORS = ["#2447D6", "#D2600A", "#0B8F63", "#B3258E", "#5A6080"];
+export const SERIES_COLORS = ["oklch(0.46 0.16 255)", "oklch(0.52 0.15 45)", "oklch(0.47 0.11 165)", "oklch(0.45 0.16 330)", "oklch(0.46 0.02 265)"];
 export const colorFor = (key: string, i: number): string => {
   if (key.startsWith("A_main")) return SERIES_COLORS[0];
   if (key.startsWith("B_main")) return SERIES_COLORS[1];

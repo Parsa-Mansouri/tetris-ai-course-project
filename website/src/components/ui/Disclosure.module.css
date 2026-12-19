@@ -1,0 +1,13 @@
+.root { margin-top: var(--s-2); }
+.trigger { appearance: none; border: 0; background: transparent; font-family: var(--font-mono); font-size: var(--step--1); color: var(--accent); cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.5rem; margin-left: -0.5rem; border-radius: var(--r-1); }
+.trigger:hover { color: var(--accent-hover); background: var(--paper-2); }
+.chev { transition: transform var(--dur-2) var(--ease-out); }
+.root[data-open="true"] .chev { transform: rotate(90deg); }
+.panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-2) var(--ease-out); }
+.root[data-open="true"] .panel { grid-template-rows: 1fr; }
+.inner { overflow: hidden; min-height: 0; }
+
+/* dark surfaces: any ancestor with .deep or .well-dark */
+:global(.deep) .trigger { color: var(--accent-on-well); }
+:global(.deep) .trigger:hover { color: var(--on-well); background: var(--well-2); }
+:global(.deep) .trigger:focus-visible { outline-color: var(--accent-on-well); }

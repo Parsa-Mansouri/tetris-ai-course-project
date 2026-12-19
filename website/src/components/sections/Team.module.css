@@ -1,0 +1,22 @@
+.blocks { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s-3); perspective: 900px; }
+@media (min-width: 640px) { .blocks { grid-template-columns: repeat(3, 1fr); gap: var(--s-4); } .block { height: 8.5rem; } }
+.block { appearance: none; border: 0; padding: 0; background: none; cursor: pointer; display: block; width: 100%; height: 6rem; text-align: left; font: inherit; color: var(--ink); -webkit-tap-highlight-color: transparent; border-radius: var(--r-2); }
+.inner { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; }
+.face { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--s-4); border-radius: var(--r-2); overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.front { color: oklch(0.2 0.02 265); }
+.shape { position: absolute; top: var(--s-3); right: var(--s-3); width: 6.5rem; height: auto; fill: oklch(0.2 0.02 265 / 0.16); }
+.name { position: relative; font-family: var(--font-display); font-size: var(--step-1); font-weight: 600; line-height: 1.15; }
+.no { position: relative; font-family: var(--font-mono); font-size: var(--step--1); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.back { background: var(--well); color: var(--on-well); transform: rotateY(180deg); justify-content: center; }
+.k { font-family: var(--font-mono); font-size: var(--step--1); color: var(--on-well-2); }
+.v { font-family: var(--font-display); font-size: var(--step-1); font-weight: 600; margin-top: var(--s-1); }
+.block:active .inner { scale: 0.98; }
+.foot { display: grid; gap: var(--s-3) var(--s-7); margin-top: var(--s-5); align-items: center; }
+@media (min-width: 860px) { .foot { grid-template-columns: auto 1fr; } }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+.meta { display: grid; gap: var(--s-1); }
+.small { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); font-family: var(--font-mono); font-size: var(--step--1); color: var(--ink-3); }
+.small a { color: var(--accent); display: inline-block; min-height: 44px; display: inline-flex; align-items: center; }
+.ai { margin: 0; font-size: 0.9375rem; color: var(--ink-2); max-width: 90ch; text-wrap: pretty; }
+.ai strong { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .back { transform: none; } .face { transition: opacity 160ms; } }

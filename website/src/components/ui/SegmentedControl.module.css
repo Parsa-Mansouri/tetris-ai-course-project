@@ -1,0 +1,12 @@
+.root { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 3px; border-radius: var(--r-2); background: var(--paper-2); }
+.root::-webkit-scrollbar { display: none; }
+.seg { appearance: none; border: 0; background: transparent; position: relative; flex: none; min-height: 44px; min-width: 44px; padding: 0 var(--s-4); border-radius: calc(var(--r-2) - 3px); font-family: var(--font-mono); font-size: var(--step--1); font-weight: 500; color: var(--ink-2); cursor: pointer; white-space: nowrap; -webkit-user-select: none; user-select: none; transition: color var(--dur-1); }
+.seg[data-on="true"] { color: var(--paper); }
+.thumb { position: absolute; inset: 0; background: var(--ink); border-radius: calc(var(--r-2) - 3px); }
+.text { position: relative; }
+@media (hover: hover) and (pointer: fine) { .seg[data-on="false"]:hover { color: var(--ink); } }
+.deep { background: var(--well-2); }
+.deep .seg { color: var(--on-well-2); }
+.deep .seg[data-on="true"] { color: var(--well); }
+.deep .thumb { background: var(--on-well); }
+@media (hover: hover) and (pointer: fine) { .deep .seg[data-on="false"]:hover { color: var(--on-well); } }

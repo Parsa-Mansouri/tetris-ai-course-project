@@ -1,0 +1,26 @@
+.hero { padding: 0 0 var(--s-8); }
+.grid { display: grid; gap: var(--s-4); align-items: center; }
+.title { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.pieces { display: flex; gap: 14px; align-items: flex-end; margin: 0 0 var(--s-3); height: 22px; }
+.piece { appearance: none; border: 0; background: transparent; padding: 0; margin: 0; position: relative; display: inline-flex; align-items: flex-end; cursor: pointer; -webkit-tap-highlight-color: transparent; pointer-events: auto; }
+.piece::after { content: ""; position: absolute; inset: -14px -7px; }
+.h1 { font-size: clamp(2.3rem, 1.2rem + 5.6vw, 5.5rem); line-height: 1; letter-spacing: -0.02em; font-weight: 800; max-width: 13ch; text-wrap: balance; }
+.sub { font-size: clamp(1.0625rem, 0.95rem + 0.6vw, 1.5rem); line-height: 1.35; color: var(--ink-2); margin: var(--s-4) 0 var(--s-4); max-width: 44ch; text-wrap: pretty; }
+.authors { display: flex; flex-wrap: wrap; column-gap: 0.4em; margin: 0 0 var(--s-3); font-size: 0.9375rem; font-weight: 600; line-height: 1.4; }
+.name { white-space: nowrap; }
+.dot { color: var(--ink-3); }
+.affil { display: none; font-size: var(--step--1); color: var(--ink-3); margin: 0 0 var(--s-4); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+.foot { margin: var(--s-3) 0 0; font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.5; color: var(--ink-3); }
+.foot b { color: var(--ink); font-weight: 500; white-space: nowrap; }
+@media (min-width: 960px) {
+  .hero { padding-top: var(--s-5); padding-bottom: var(--s-6); }
+  .affil { display: block; }
+  .authors { font-size: var(--step-0); margin-bottom: var(--s-1); }
+  .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: var(--s-8); }
+  .sub { max-width: 44ch; margin-block: var(--s-4) var(--s-5); }
+  .pieces { margin-bottom: var(--s-5); height: 28px; }
+  .affil { margin-bottom: var(--s-5); }
+}
+@media (min-width: 900px) and (max-width: 959px) { .hero { padding-bottom: var(--s-6); } }
+@media (min-width: 1200px) { .hero { padding-bottom: var(--s-8); } }

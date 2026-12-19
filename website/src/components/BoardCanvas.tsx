@@ -6,21 +6,20 @@ import { PIECE_COLORS } from "@/lib/format";
 const COLS = 10;
 const ROWS = 20;
 const CELL = 36; // drawing pixels per cell (the canvas is scaled by CSS)
+const WELL = "#15171f"; // solid deep ink (matches --well)
 
 // Draws one Tetris board. The board is a 20 x 10 array: 0 = empty, 1..7 = piece id.
-export function BoardCanvas({ board, label }: { board: number[][] | null; label: string }) {
+// Style: flat cells with a 1px inner light edge, quiet grid lines, solid well.
+export function BoardCanvas({ board, label, className = "board-canvas" }: { board: number[][] | null; label: string; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // background
-    ctx.fillStyle = "#0F1230";
+    ctx.fillStyle = WELL;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    // faint grid
-    ctx.strokeStyle = "rgba(160, 175, 255, 0.07)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let c = 1; c < COLS; c++) { ctx.moveTo(c * CELL + 0.5, 0); ctx.lineTo(c * CELL + 0.5, ROWS * CELL); }
@@ -31,17 +30,13 @@ export function BoardCanvas({ board, label }: { board: number[][] | null; label:
       for (let c = 0; c < COLS; c++) {
         const id = board[r]?.[c] ?? 0;
         if (!id) continue;
-        const x = c * CELL;
-        const y = r * CELL;
+        const x = c * CELL + 2;
+        const y = r * CELL + 2;
+        const w = CELL - 3;
         ctx.fillStyle = PIECE_COLORS[id] ?? "#999";
-        ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
-        // arcade bevel: light top-left edge, dark bottom-right edge
-        ctx.fillStyle = "rgba(255,255,255,0.38)";
-        ctx.fillRect(x + 1, y + 1, CELL - 2, 4);
-        ctx.fillRect(x + 1, y + 1, 4, CELL - 2);
-        ctx.fillStyle = "rgba(10,12,40,0.30)";
-        ctx.fillRect(x + 1, y + CELL - 5, CELL - 2, 4);
-        ctx.fillRect(x + CELL - 5, y + 1, 4, CELL - 2);
+        ctx.fillRect(x, y, w, w);
+        ctx.strokeStyle = "rgba(255,255,255,0.28)";
+        ctx.strokeRect(x + 1.5, y + 1.5, w - 3, w - 3);
       }
     }
   }, [board]);
@@ -51,7 +46,7 @@ export function BoardCanvas({ board, label }: { board: number[][] | null; label:
       ref={ref}
       width={COLS * CELL}
       height={ROWS * CELL}
-      className="board-canvas"
+      className={className}
       role="img"
       aria-label={label}
     />

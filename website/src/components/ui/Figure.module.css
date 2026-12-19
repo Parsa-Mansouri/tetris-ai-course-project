@@ -1,0 +1,4 @@
+.figure { margin: 0; min-width: 0; }
+.well { background: var(--paper-2); border-radius: var(--r-2); padding: var(--s-4); }
+.cap { font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.55; color: var(--ink-3); margin-top: var(--s-3); max-width: 70ch; }
+.n { color: var(--ink); }

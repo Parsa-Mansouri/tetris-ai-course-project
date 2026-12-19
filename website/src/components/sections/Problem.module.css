@@ -1,0 +1,8 @@
+.list { list-style: none; margin: var(--s-6) 0 0; padding: 0; display: grid; gap: var(--s-6); counter-reset: d; }
+.item { display: grid; grid-template-columns: 2.2rem 1fr; column-gap: var(--s-3); }
+.n { font-family: var(--font-mono); font-size: var(--step--1); color: var(--ink-3); padding-top: 0.45em; font-variant-numeric: tabular-nums; }
+.item h3 { margin-bottom: var(--s-2); }
+.item p { margin: 0; color: var(--ink-2); max-width: 46ch; }
+@media (min-width: 900px) {
+  .list { grid-template-columns: repeat(3, 1fr); gap: var(--s-7); }
+}

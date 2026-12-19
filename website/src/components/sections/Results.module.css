@@ -1,0 +1,29 @@
+.headline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-6); margin: 0 0 var(--s-5); }
+.big { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--s-3); font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; font-size: var(--step-5); line-height: 1; letter-spacing: -0.04em; color: var(--ink); }
+.bigUnit { font-size: var(--step-0); letter-spacing: 0; color: var(--ink-2); font-family: var(--font-serif); }
+.sentence { margin: 0; flex: 1 1 18rem; font-size: var(--step-0); line-height: 1.45; color: var(--ink-2); max-width: 44ch; text-wrap: pretty; }
+.nw { white-space: nowrap; }
+.chartWell { background: var(--paper-2); border-radius: var(--r-2); padding: var(--s-3); }
+@media (min-width: 560px) { .chartWell { padding: var(--s-5); } }
+.tableWrap { margin-top: var(--s-4); min-width: 0; }
+@media (min-width: 560px) { .tableWrap { margin-top: var(--s-5); } }
+.tableWrap :global(.best) :is(th, td) { font-weight: 700; }
+.tableWrap :global(tbody) th { position: sticky; left: 0; background: var(--paper-2); padding-right: var(--s-4); white-space: normal; min-width: 8.5rem; }
+.wrapTh { white-space: normal !important; min-width: 6.5rem; }
+.tableCap { font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.55; color: var(--ink-3); margin: 0 0 var(--s-2); max-width: 70ch; }
+@media (max-width: 559.98px) { .big { font-size: 3.1rem; } }
+
+/* phones: one stacked block per agent (name, then 2x2 of values) instead of a sideways-scrolling table */
+@media (max-width: 559.98px) {
+  .tableWrap :global(table) { display: block; min-width: 0; border: 0; }
+  .tableWrap :global(thead) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tableWrap :global(tbody) { display: grid; }
+  .tableWrap :global(tbody) tr { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2) var(--s-4); padding: var(--s-3) 0; border-top: 1px solid var(--rule); }
+  .tableWrap :global(tbody) tr:first-child { border-top: 1.5px solid var(--rule); }
+  .tableWrap :global(tbody) tr:last-child { border-bottom: 1.5px solid var(--rule); }
+  .tableWrap :global(tbody) th { position: static; grid-column: 1 / -1; padding: 0; min-width: 0; background: none; font-size: 1rem; }
+  .tableWrap :global(tbody) td { display: grid; gap: 1px; padding: 0; white-space: normal; }
+  .tableWrap :global(tbody) td::before { content: attr(data-l); font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-3); }
+}
+
+.chartNote { margin: var(--s-3) 0 0; font-family: var(--font-mono); font-size: var(--step--1); color: var(--ink-3); line-height: 1.45; text-wrap: pretty; }

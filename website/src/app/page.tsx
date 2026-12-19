@@ -1,6 +1,13 @@
-import {
-  Experiments, Failure, Hero, MdpSection, Methods, Problem, Results, Team, WatchSection,
-} from "@/components/Sections";
+import { Hero } from "@/components/sections/Hero";
+import { Problem } from "@/components/sections/Problem";
+import { MdpSection } from "@/components/sections/Mdp";
+import { Methods } from "@/components/sections/Methods";
+import { WatchSection } from "@/components/sections/Watch";
+import { Results } from "@/components/sections/Results";
+import { Experiments } from "@/components/sections/DesignChoices";
+import { Failure } from "@/components/sections/Failure";
+import { Team } from "@/components/sections/Team";
+import { TopBar } from "@/components/TopBar";
 import {
   loadCurves, loadEpsilon, loadExampleBoard, loadExperiments, loadReplayIndex, loadSummary,
 } from "@/lib/data";
@@ -13,27 +20,10 @@ export default function Home() {
   const epsilon = loadEpsilon();
   const example = loadExampleBoard();
   const replays = loadReplayIndex();
-  const fake = summary?.generated_at.startsWith("FAKE") ?? false;
 
   return (
     <>
-      {fake && (
-        <div className="fake-bar" role="status">
-          FAKE DATA: this build uses development fixtures. Do not publish.
-        </div>
-      )}
-      <nav className="topnav" aria-label="Main">
-        <div className="wrap topnav-in">
-          <a className="brand" href="#top">Tetris RL</a>
-          <div className="navlinks">
-            <a href="#mdp">MDP</a>
-            <a href="#methods">Methods</a>
-            <a href="#watch">Watch</a>
-            <a href="#results">Results</a>
-            <a href="#fail">Failures</a>
-          </div>
-        </div>
-      </nav>
+      <TopBar />
       <main id="top">
         <Hero summary={summary} replays={replays} />
         <Problem />
@@ -48,7 +38,7 @@ export default function Home() {
       <footer className="footer">
         <div className="wrap">
           <p>Group 3, CMP4501, Bahçeşehir University, Fall 2026. Numbers on this page come from files made by our code (summary.json and others).</p>
-          {summary && !fake && <p>Data generated: {summary.generated_at}</p>}
+          {summary && <p>Data generated: {summary.generated_at}</p>}
         </div>
       </footer>
     </>

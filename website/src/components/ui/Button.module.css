@@ -1,0 +1,8 @@
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.55rem; min-height: 48px; padding: 0 1.4rem; border-radius: var(--r-2); font-family: var(--font-mono); font-size: 0.9375rem; font-weight: 500; text-decoration: none; transition: background var(--dur-1), color var(--dur-1), transform var(--dur-1) var(--ease-out); -webkit-user-select: none; user-select: none; }
+.btn:hover { text-decoration: none; }
+.btn:active { transform: scale(0.98); }
+.icon { display: inline-flex; }
+.primary { background: var(--ink); color: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.primary:hover { background: oklch(0.32 0.02 265); color: var(--paper); }
+.outline { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.outline:hover { background: var(--paper-2); color: var(--ink); }

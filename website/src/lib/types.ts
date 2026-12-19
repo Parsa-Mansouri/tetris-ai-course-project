@@ -76,7 +76,7 @@ export type Epsilon = {
 export type ExampleBoard = {
   board: number[][];
   heights: number[];
-  holes: number;
+  holes: number | [number, number][];
   bumpiness: number;
   agg_height: number;
   max_height: number;
@@ -87,11 +87,22 @@ export type ReplayIndexItem = {
   title: string;
   method: string;
   file: string;
-  lines: number;
-  pieces: number;
+  // absent for the time-lapse (it holds several games, each with its own totals)
+  lines?: number;
+  pieces?: number;
 };
 
 export type Frame = { board: number[][]; lines: number; piece: number };
+
+// One checkpoint of the time-lapse, as a slice [start, end] of the joined frames.
+export type Stage = {
+  pct: number;
+  episode: number;
+  lines: number;
+  pieces: number;
+  start: number;
+  end: number;
+};
 
 export type Replay = {
   label: string;
@@ -101,4 +112,13 @@ export type Replay = {
   total_lines: number;
   total_pieces: number;
   frames: Frame[];
+  stages?: Stage[]; // time-lapse only
+};
+
+// Raw shape of replays/timelapse.json
+export type RawTimelapse = {
+  method: string;
+  seed: number;
+  episode_seed: number;
+  stages: { pct: number; episode: number; total_lines: number; total_pieces: number; frames: Frame[] }[];
 };

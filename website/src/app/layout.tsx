@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource-variable/figtree";
-import "@fontsource/silkscreen/400.css";
-import "@fontsource/silkscreen/700.css";
+import "@fontsource-variable/source-serif-4/opsz.css";
+import "@fontsource-variable/fraunces/opsz.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
@@ -16,7 +16,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#EEF1F7",
+  themeColor: "#fcfaf5",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
