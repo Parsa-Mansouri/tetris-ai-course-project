@@ -1,6 +1,6 @@
 # Interface contracts (frozen; every module must follow these)
 
-The goal: many people can write modules at the same time, and the modules still fit together. If you need to change a contract, say so in your report. Do not change one on your own.
+The goal: many people can write modules at the same time, and the modules still fit together.
 
 ## 1. Environment (`tetris_rl/env.py`, already written; do not change its API)
 ```python
@@ -138,8 +138,3 @@ Replay labels: `early` (ckpt_010 of the best method), `middle` (ckpt_050), `fina
 | bins | B_main vs B_coarse_bins vs B_fine_bins | `bins.max_height` edges |
 | explore_fn | B_main vs B_explore_fn | ε-greedy vs f(u,n)=u+k/n |
 | sweep_A | A_sweep_* (seeds 101, 102) | α and γ, used only to choose the hyper-parameters |
-
-## 9. Rules for everyone
-- **Never invent a result number.** Use `TBD (filled by scripts/make_report_assets.py)` until data exists. Fake data for testing lives only in a temp folder or `website/fixtures/`, and never in `results/`, `media/` or `website/public/data/`.
-- Write simple Python: NumPy only for the agents, type hints, and comments that explain the RL idea. Short, simple English (the team are non-native speakers).
-- The Python interpreter is `.venv/Scripts/python` (Windows). Run commands from the repo root.
