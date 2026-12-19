@@ -345,39 +345,51 @@ Possible explanation (hypothesis, not tested): the features are scaled to about 
 
 ## 12. Videos
 
-Clips of the best method at different stages of training (greedy policy). GitHub plays a video inline only if it is dragged into the editor on github.com. If the player is missing, use the fallback link.
+Clips of the best method at different stages of training (greedy policy). Each clip is shown as an animated GIF so it plays directly on GitHub. The same clip as an mp4 is linked under it. One frame is one placed piece. The GIFs are made from the mp4s by `scripts/make_gifs.py`.
 
 **Early (10% of training)**
 
-<!-- DRAG media/clip_early.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_early.mp4](media/clip_early.mp4). Game numbers: 0 lines, 29 pieces (A_main seed 5, the median seed, checkpoint at 10% of training, evaluation game seed 10000001). The best method after 10% of training.
+![Early clip](media/clip_early.gif)
+
+MP4: [clip_early.mp4](media/clip_early.mp4). Game numbers: 0 lines, 29 pieces (A_main seed 5, the median seed, checkpoint at 10% of training, evaluation game seed 10000001). The best method after 10% of training.
 
 **Middle (50% of training)**
 
-<!-- DRAG media/clip_middle.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_middle.mp4](media/clip_middle.mp4). Game numbers: 56 lines, 167 pieces (same seed and game, checkpoint at 50%). The best method after 50% of training.
+![Middle clip](media/clip_middle.gif)
+
+MP4: [clip_middle.mp4](media/clip_middle.mp4). Game numbers: 56 lines, 167 pieces (same seed and game, checkpoint at 50%). The best method after 50% of training.
 
 **Final (100% of training)**
 
-<!-- DRAG media/clip_final.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_final.mp4](media/clip_final.mp4). Game numbers: 195 lines, 500 pieces (same seed and game, final checkpoint). The game ended at the piece cap, not by losing. The best method at the end of training.
+![Final clip](media/clip_final.gif)
+
+MP4: [clip_final.mp4](media/clip_final.mp4). Game numbers: 195 lines, 500 pieces (same seed and game, final checkpoint). The game ended at the piece cap, not by losing. The best method at the end of training.
+
+**Long game (1000 pieces, extra test)**
+
+![Long game clip](media/clip_long_1000.gif)
+
+MP4: [clip_long_1000.mp4](media/clip_long_1000.mp4). This is an extra test outside the main protocol. Training and evaluation stop a game at 500 pieces. Here we raised the cap to 1000 pieces and let the final A_main seed 1 agent play one greedy game (game seed 10000001). It placed all 1000 pieces without losing and cleared 399 lines. 1000 pieces give at most 400 lines (each piece has 4 cells, a line has 10 cells). We also raised the cap to 10000 pieces for 3 games (game seeds 10000001 to 10000003, no video). The agent placed all 10000 pieces in every game and cleared 3996 lines each time (at most 4000 are possible). So the 500-piece cap, not the agent, limits the scores in Section 10. Reproduce with `python scripts/record_long_game.py --run A_main --seed 1 --pieces 1000`.
 
 **Other method, final**
 
-<!-- DRAG media/clip_other_final.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_other_final.mp4](media/clip_other_final.mp4). Game numbers: 0 lines, 27 pieces (B_main seed 3, final checkpoint, same evaluation game seed 10000001). The other method at the end of training, for comparison.
+![Other method, final clip](media/clip_other_final.gif)
+
+MP4: [clip_other_final.mp4](media/clip_other_final.mp4). Game numbers: 0 lines, 27 pieces (B_main seed 3, final checkpoint, same evaluation game seed 10000001). The other method at the end of training, for comparison.
 
 **Failure case**
 
-<!-- DRAG media/clip_failure.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_failure.mp4](media/clip_failure.mp4). The shortest of 20 fresh greedy replays of the final A_main seed 5 agent on game seed 10000003: 39 lines, 123 pieces. This is not a typical game. In `final_eval.csv` the same agent on the same game seed (so the same piece order) cleared 198 lines and placed 500 pieces, and all 20 final evaluation games of seed 5 reached the 500-piece cap. The big difference comes from random tie-breaking between equal moves (a different random state in the replay), not from the pieces. We picked the shortest replay on purpose to show a failure.
+![Failure case clip](media/clip_failure.gif)
+
+MP4: [clip_failure.mp4](media/clip_failure.mp4). The shortest of 20 fresh greedy replays of the final A_main seed 5 agent on game seed 10000003: 39 lines, 123 pieces. This is not a typical game. In `final_eval.csv` the same agent on the same game seed (so the same piece order) cleared 198 lines and placed 500 pieces, and all 20 final evaluation games of seed 5 reached the 500-piece cap. The big difference comes from random tie-breaking between equal moves (a different random state in the replay), not from the pieces. We picked the shortest replay on purpose to show a failure.
 
 Why it failed (we looked at the last frames of the replay with a script): holes were not the problem. The board had only 3 holes at the end. The problem was a tall, uneven stack. Around piece 100 the column heights were 2, 6, 7, 10, 10, 7, 9, 10, 8, 3. By piece 123 they were 0, 5, 10, 17, 19, 19, 19, 7, 4, 5 on a board that is 20 rows high. Column 9 stayed empty (height 0) from piece 102 to piece 116, like a deep well, and the middle columns grew to height 19, so new pieces could not be placed any more. Column 0 was empty only in the last 7 pieces (117 to 123). The agent stacked on the middle and did not bring the heights down by clearing lines (lines stayed at 34 from piece 102 to 111, 10 pieces with no clear, and at 38 from piece 112 to 116). This one bad game came from the random tie-breaking in this replay, not from a hard piece order. A possible reason for the weakness (hypothesis, not tested): the agent saw few tall boards in training, so it did not learn how to bring a tall stack down.
 
 **Time-lapse (all checkpoints in one video)**
 
-<!-- DRAG media/clip_timelapse.mp4 INTO THE GITHUB EDITOR HERE -->
-Fallback: [clip_timelapse.mp4](media/clip_timelapse.mp4). The same evaluation game played by the A_main seed 5 agent at 11 checkpoints, from 0% to 100% of training. Lines cleared at the checkpoints 0% to 100%: 0, 0, 4, 194, 196, 56, 193, 193, 195, 198, 195. Learning is not monotone: the 50% checkpoint has a dip (56 lines) between 196 and 193. Replay numbers are a fresh greedy replay and can differ from `final_eval.csv`. For most clips the difference is small, but for the failure clip it is large (39 lines against 198 lines), because that clip is the shortest of 20 replays.
+![Time-lapse clip](media/clip_timelapse.gif)
+
+MP4: [clip_timelapse.mp4](media/clip_timelapse.mp4). The same evaluation game played by the A_main seed 5 agent at 11 checkpoints, from 0% to 100% of training. Lines cleared at the checkpoints 0% to 100%: 0, 0, 4, 194, 196, 56, 193, 193, 195, 198, 195. Learning is not monotone: the 50% checkpoint has a dip (56 lines) between 196 and 193. Replay numbers are a fresh greedy replay and can differ from `final_eval.csv`. For most clips the difference is small, but for the failure clip it is large (39 lines against 198 lines), because that clip is the shortest of 20 replays.
 
 ---
 
@@ -453,6 +465,8 @@ python scripts/make_report_assets.py [--results results] [--media media] [--web 
 
 ```bash
 python -m tetris_rl.record [--results results] [--summary results/summary.json] [--media media] [--web website/public/data]
+python scripts/make_gifs.py                                   # GIF copies of the clips for this README
+python scripts/record_long_game.py --run A_main --seed 1 --pieces 1000   # extra long game
 ```
 
 **Build the website** (in the `website/` folder; see `website/README` if present):
