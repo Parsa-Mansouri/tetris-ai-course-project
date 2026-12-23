@@ -24,7 +24,7 @@ function Silhouette({ cells }: { cells: [number, number][] }) {
   );
 }
 
-function Block({ name, no, color, cells }: { name: string; no: string; color: string; cells: [number, number][] }) {
+function Block({ name, no, contribution, color, cells }: { name: string; no: string; contribution: string; color: string; cells: [number, number][] }) {
   const reduce = useReducedMotion();
   const [flipped, setFlipped] = useState(false);
   const touch = useRef(false);
@@ -33,7 +33,7 @@ function Block({ name, no, color, cells }: { name: string; no: string; color: st
       type="button"
       className={s.block}
       aria-pressed={flipped}
-      aria-label={`${name}, ${no}. Show contribution`}
+      aria-label={`${name}, ${no}. Contribution: ${contribution}`}
       onPointerEnter={(e) => { if (e.pointerType === "mouse") setFlipped(true); }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse") setFlipped(false); }}
       onPointerDown={(e) => { touch.current = e.pointerType !== "mouse"; }}
@@ -52,7 +52,7 @@ function Block({ name, no, color, cells }: { name: string; no: string; color: st
         </span>
         <span className={`${s.face} ${s.back}`} style={reduce ? { opacity: flipped ? 1 : 0, transform: "none" } : undefined}>
           <span className={s.k}>Contribution</span>
-          <span className={s.v}>TBD by the team</span>
+          <span className={s.v}>{contribution}</span>
         </span>
       </motion.span>
     </button>
@@ -65,7 +65,7 @@ export function Team() {
       <Stagger as="ul" className={s.blocks}>
         {TEAM.map((t, i) => (
           <StaggerItem as="li" key={t.no}>
-            <Block name={t.name} no={t.no} color={COLORS[i % COLORS.length]} cells={SHAPES[i % SHAPES.length]} />
+            <Block name={t.name} no={t.no} contribution={t.contribution} color={COLORS[i % COLORS.length]} cells={SHAPES[i % SHAPES.length]} />
           </StaggerItem>
         ))}
       </Stagger>

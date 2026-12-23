@@ -111,7 +111,7 @@ export function Experiments({ data }: { data: ExperimentsData | null }) {
                   yLabel="Lines per game"
                   ariaLabel={`Learning curves for the experiment: ${e.title}`}
                 />
-                <p className={s.finding}>{cap(e.finding ?? derivedFinding(e))} <span className={s.note}>Curves: training games, moving average.</span></p>
+                <p className={s.finding}>{cap(e.finding ?? derivedFinding(e))} <span className={s.note}>Chart values: end of the training curve (moving average, includes random exploration). Values in the text: greedy test games, as in the report.</span></p>
                 </>)}
               </article>
             </StaggerItem>

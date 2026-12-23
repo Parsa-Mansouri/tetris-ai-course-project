@@ -181,7 +181,7 @@ export function LineChart({
               onClick={() => chipClick(z.key)} style={{ ["--c" as string]: col(z, i) }}>
               <span className={s.swatch} aria-hidden="true" />
               <span className={s.chipLabel}><span className={s.full}>{short(z.label)}</span><span className={s.abbr}>{fill ? cardAbbr(z) : abbr(z.label)}</span></span>
-              <span className={s.chipVal}>{valueAt(z).toFixed(1)}</span>
+              <span className={s.chipVal}>{valueAt(z).toFixed(valueAt(z) < 10 ? 2 : 1)}</span>
             </button>
           );
         })}
